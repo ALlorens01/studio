@@ -66,13 +66,15 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     const assignedTo = users.find(u => u.id === values.assignedToId);
     if (!assignedTo) return;
 
+    const now = new Date();
     const newProject: Omit<Project, 'id'> = {
       ...values,
       assignedTo,
       deadline: formatISO(values.deadline),
       status: 'Quote Pending',
       quoteUploaded: false,
-      lastInteractionDate: formatISO(new Date()),
+      lastInteractionDate: formatISO(now),
+      creationDate: formatISO(now),
       // Mock AI-related fields
       clientProfile: `Client profile for ${values.clientName}.`,
       interactionHistory: 'Initial contact.',

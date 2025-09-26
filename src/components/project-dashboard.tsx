@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   Table,
   TableBody,
@@ -38,12 +38,16 @@ import {
   MoreHorizontal,
   PlusCircle,
   Search,
+  Bell,
+  AlertCircle,
 } from 'lucide-react';
 import {
   format,
   parseISO,
   differenceInDays,
+  differenceInHours,
   formatDistanceToNow,
+  isAfter,
 } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 
@@ -52,14 +56,17 @@ import type { Project, Status, User } from '@/lib/types';
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
+import AssertiveInterventionModal from './assertive-intervention-modal';
 
 const statusStyles: { [key in Status]: string } = {
   'Quote Pending': 'bg-gray-200 text-gray-800',
   'Quote in Progress': 'bg-blue-200 text-blue-800',
   'Quote Sent': 'bg-indigo-200 text-indigo-800',
+  'Follow-up in Progress': 'bg-purple-200 text-purple-800',
   Approved: 'bg-green-200 text-green-800',
   Rejected: 'bg-red-200 text-red-800',
   'On Hold': 'bg-yellow-200 text-yellow-800',
+  Closed: 'bg-gray-500 text-white',
 };
 
 export default function ProjectDashboard() {
@@ -68,8 +75,17 @@ export default function ProjectDashboard() {
   const [filterAssignee, setFilterAssignee] = useState('all');
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
-  const [selectedProjectForAI, setSelectedProjectForAI] =
-    useState<Project | null>(null);
+  const [isInterventionModalOpen, setInterventionModalOpen] = useState(false);
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [now, setNow] = useState(new Date());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(new Date());
+    }, 60000); // Update every minute to re-evaluate time-based conditions
+    return () => clearInterval(timer);
+  }, []);
+
   const { toast } = useToast();
 
   const filteredProjects = useMemo(() => {
@@ -83,6 +99,20 @@ export default function ProjectDashboard() {
       );
   }, [projects, searchQuery, filterAssignee]);
 
+  const overdueQuoteProjects = useMemo(() => {
+    return projects.filter(p => 
+      (p.status === 'Quote Pending' || p.status === 'Quote in Progress') &&
+      differenceInHours(now, parseISO(p.creationDate)) > 24
+    );
+  }, [projects, now]);
+
+  const missedDeadlineProjects = useMemo(() => {
+    return projects.filter(p => 
+      isAfter(now, parseISO(p.deadline)) && 
+      !['Approved', 'Rejected', 'Closed'].includes(p.status)
+    );
+  }, [projects, now]);
+  
   const handleUpdateProject = useCallback(
     (updatedProject: Project) => {
       setProjects((prevProjects) =>
@@ -103,7 +133,8 @@ export default function ProjectDashboard() {
       });
       return;
     }
-    handleUpdateProject({ ...project, status: newStatus });
+    const quoteSentDate = newStatus === 'Quote Sent' ? new Date().toISOString() : project.quoteSentDate;
+    handleUpdateProject({ ...project, status: newStatus, quoteSentDate });
     toast({
       title: 'Status Updated',
       description: `${project.clientName}'s status changed to ${newStatus}.`,
@@ -136,13 +167,18 @@ export default function ProjectDashboard() {
   };
   
   const handleNeedsAttentionClick = (project: Project) => {
-    setSelectedProjectForAI(project);
+    setSelectedProject(project);
     setAiModalOpen(true);
+  };
+  
+  const handleInterventionClick = (project: Project) => {
+    setSelectedProject(project);
+    setInterventionModalOpen(true);
   };
 
   const getNeedsAttention = (project: Project) => {
-    const daysSince = differenceInDays(new Date(), parseISO(project.lastInteractionDate));
-    const daysToDeadline = differenceInDays(parseISO(project.deadline), new Date());
+    const daysSince = differenceInDays(now, parseISO(project.lastInteractionDate));
+    const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
     
     if (project.status === 'Approved' || project.status === 'Rejected') return false;
 
@@ -152,9 +188,60 @@ export default function ProjectDashboard() {
 
     return false;
   };
+  
+  const getFollowUpPrompt = (project: Project) => {
+    if (
+      project.status === 'Quote Sent' &&
+      project.quoteSentDate &&
+      differenceInHours(now, parseISO(project.quoteSentDate)) > 24
+    ) {
+      return 'Client Contact Check: The client has not updated the status. Contact the client now to ensure continuity of the sales process. I suggest you schedule a follow-up call immediately.';
+    }
+    return null;
+  };
 
   return (
     <>
+      <div className="space-y-4">
+        {overdueQuoteProjects.length > 0 && (
+          <Card className="border-red-500 bg-red-50">
+            <CardHeader>
+              <CardTitle className="text-red-700 flex items-center gap-2">
+                <AlertCircle className="h-6 w-6" />
+                URGENT ACTION: Unsent Quotes &gt; 24 Hours
+              </CardTitle>
+              <CardDescription className="text-red-600">
+                The following projects have quotes that have not been sent for over 24 hours.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="list-disc pl-5 text-sm text-red-700">
+                {overdueQuoteProjects.map(p => <li key={p.id}>{p.clientName} (Assigned to: {p.assignedTo.name})</li>)}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+
+        {missedDeadlineProjects.length > 0 && (
+          <Card className="border-orange-500 bg-orange-50">
+            <CardHeader>
+              <CardTitle className="text-orange-700 flex items-center gap-2">
+                <AlertTriangle className="h-6 w-6" />
+                Persistent Alert: Missed Deadlines
+              </CardTitle>
+              <CardDescription className="text-orange-600">
+                The deadlines for these projects have passed. Update their status immediately.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="list-disc pl-5 text-sm text-orange-700">
+                {missedDeadlineProjects.map(p => <li key={p.id}>{p.clientName} - Deadline: {format(parseISO(p.deadline), 'MMM d, yyyy')}</li>)}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
       <Card>
         <CardHeader>
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -209,86 +296,103 @@ export default function ProjectDashboard() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredProjects.map((project) => (
-                <TableRow key={project.id}>
-                  <TableCell className="font-medium">
-                    {project.clientName}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={project.assignedTo.avatarUrl} alt={project.assignedTo.name} />
-                        <AvatarFallback>{project.assignedTo.name.charAt(0)}</AvatarFallback>
-                      </Avatar>
-                      <span>{project.assignedTo.name}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <Select value={project.status} onValueChange={(value: Status) => handleStatusChange(project, value)}>
-                        <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent">
-                            <SelectValue>
-                                <Badge className={`${statusStyles[project.status]} hover:${statusStyles[project.status]}`}>{project.status}</Badge>
-                            </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                            {Object.keys(statusStyles).map(status => (
-                                <SelectItem 
-                                  key={status} 
-                                  value={status} 
-                                  disabled={status === 'Quote Sent' && !project.quoteUploaded}
-                                >
-                                    <Badge className={`${statusStyles[status as Status]} hover:${statusStyles[status as Status]}`}>{status}</Badge>
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span>${project.quoteAmount.toLocaleString()}</span>
-                      {!project.quoteUploaded && (
-                        <Button variant="outline" size="sm" onClick={() => handleSimulateUpload(project)}>Upload</Button>
+              {filteredProjects.map((project) => {
+                const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24;
+                const followUpPrompt = getFollowUpPrompt(project);
+                return (
+                  <TableRow key={project.id} className={isOverdue ? 'bg-red-50' : ''}>
+                    <TableCell className="font-medium">
+                      <div>{project.clientName}</div>
+                      {followUpPrompt && (
+                        <div className="text-xs text-blue-600 mt-1 flex items-center gap-1">
+                          <Bell className="h-3 w-3" />
+                          {followUpPrompt}
+                        </div>
                       )}
-                    </div>
-                  </TableCell>
-                  <TableCell>{format(parseISO(project.deadline), 'MMM d, yyyy')}</TableCell>
-                   <TableCell>
-                    {formatDistanceToNow(parseISO(project.lastInteractionDate), { addSuffix: true })}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      {getNeedsAttention(project) && (
-                        <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)}>
-                          <AlertTriangle className="h-5 w-5 text-yellow-600 animate-pulse" />
-                           <span className="sr-only">Needs Attention</span>
-                        </Button>
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" className="h-8 w-8 p-0">
-                            <span className="sr-only">Open menu</span>
-                            <MoreHorizontal className="h-4 w-4" />
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={project.assignedTo.avatarUrl} alt={project.assignedTo.name} />
+                          <AvatarFallback>{project.assignedTo.name.charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <span>{project.assignedTo.name}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Select value={project.status} onValueChange={(value: Status) => handleStatusChange(project, value)}>
+                          <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent">
+                              <SelectValue>
+                                  <Badge className={`${statusStyles[project.status]} hover:${statusStyles[project.status]}`}>{project.status}</Badge>
+                              </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                              {Object.keys(statusStyles).map(status => (
+                                  <SelectItem 
+                                    key={status} 
+                                    value={status} 
+                                    disabled={status === 'Quote Sent' && !project.quoteUploaded}
+                                  >
+                                      <Badge className={`${statusStyles[status as Status]} hover:${statusStyles[status as Status]}`}>{status}</Badge>
+                                  </SelectItem>
+                              ))}
+                          </SelectContent>
+                      </Select>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <span>${project.quoteAmount.toLocaleString()}</span>
+                        {!project.quoteUploaded && (
+                          <Button variant="outline" size="sm" onClick={() => handleSimulateUpload(project)}>Upload</Button>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>{format(parseISO(project.deadline), 'MMM d, yyyy')}</TableCell>
+                     <TableCell>
+                      {formatDistanceToNow(parseISO(project.lastInteractionDate), { addSuffix: true })}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        {isOverdue && (
+                          <Button variant="ghost" size="icon" onClick={() => handleInterventionClick(project)}>
+                            <AlertCircle className="h-5 w-5 text-red-600 animate-pulse" />
+                            <span className="sr-only">CRITICAL: Quote Overdue</span>
                           </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => handleSimulateUpload(project)}>
-                            Upload Quote
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteProject(project.id)}>
-                            Delete Project
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
+                        )}
+                        {getNeedsAttention(project) && !isOverdue && (
+                          <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)}>
+                            <AlertTriangle className="h-5 w-5 text-yellow-600 animate-pulse" />
+                            <span className="sr-only">Needs Attention</span>
+                          </Button>
+                        )}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                              <span className="sr-only">Open menu</span>
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => handleSimulateUpload(project)}>
+                              Upload Quote
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteProject(project.id)}>
+                              Delete Project
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
       <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={handleAddProject} users={users} />
-      {selectedProjectForAI && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProjectForAI} />}
+      {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
+      {selectedProject && <AssertiveInterventionModal open={isInterventionModalOpen} onOpenChange={setInterventionModalOpen} project={selectedProject} />}
     </>
   );
 }

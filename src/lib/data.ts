@@ -20,6 +20,8 @@ export const projects: Project[] = [
     clientProfile: 'Innovate Corp is a mid-sized tech company specializing in enterprise software solutions. Key decision-maker is CEO Jane Doe.',
     interactionHistory: 'Initial discovery call on [Date], followed by a demo. Client expressed strong interest in our cloud-based analytics platform.',
     projectDetails: 'Project involves migrating their legacy system to our new platform, including data transfer and team training. Quoted amount is $75,000.',
+    creationDate: formatISO(subDays(new Date(), 9)),
+    quoteSentDate: formatISO(subDays(new Date(), 8)),
   },
   {
     id: 'proj-2',
@@ -33,6 +35,7 @@ export const projects: Project[] = [
     clientProfile: 'Data Solutions Ltd. is a large data analytics firm looking to expand their machine learning capabilities. Contact is John Carter, Head of R&D.',
     interactionHistory: 'Multiple technical discussions about API integrations. Awaiting final requirements to complete the quote.',
     projectDetails: 'Custom development of a machine learning model for predictive analysis. Complex project with a projected timeline of 6 months.',
+    creationDate: formatISO(subDays(new Date(), 2)),
   },
   {
     id: 'proj-3',
@@ -46,6 +49,7 @@ export const projects: Project[] = [
     clientProfile: 'NextGen Retail is a fast-growing e-commerce startup. The founder, Emily White, is the primary contact.',
     interactionHistory: 'Just had the first meeting. They are evaluating several vendors.',
     projectDetails: 'Standard implementation of our e-commerce analytics suite.',
+    creationDate: formatISO(subDays(new Date(), 2)), // Over 24 hours
   },
   {
     id: 'proj-4',
@@ -59,6 +63,7 @@ export const projects: Project[] = [
     clientProfile: 'A major hospital network. The procurement department and the IT director were involved in the decision.',
     interactionHistory: 'Lengthy negotiation process. Quote was approved last week.',
     projectDetails: 'Enterprise-level deployment of our patient management system across 5 hospitals.',
+    creationDate: formatISO(subDays(new Date(), 40)),
   },
     {
     id: 'proj-5',
@@ -72,6 +77,7 @@ export const projects: Project[] = [
     clientProfile: 'A multinational logistics company. Project sponsor changed mid-discussion.',
     interactionHistory: 'Client requested to put the project on hold due to internal restructuring. Promised to revisit in the next quarter.',
     projectDetails: 'Implementation of a supply chain tracking and optimization software.',
+    creationDate: formatISO(subDays(new Date(), 50)),
   },
   {
     id: 'proj-6',
@@ -85,5 +91,6 @@ export const projects: Project[] = [
     clientProfile: 'A digital marketing agency.',
     interactionHistory: 'Client chose a competitor\'s solution due to pricing.',
     projectDetails: 'A license for our suite of creative design tools.',
+    creationDate: formatISO(subDays(new Date(), 10)),
   },
 ];
