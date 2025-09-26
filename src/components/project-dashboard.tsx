@@ -40,6 +40,7 @@ import {
   Search,
   Bell,
   AlertCircle,
+  Users,
 } from 'lucide-react';
 import {
   format,
@@ -51,12 +52,13 @@ import {
 } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 
-import { projects as initialProjects, users } from '@/lib/data';
+import { projects as initialProjects, users as initialUsers } from '@/lib/data';
 import type { Project, Status, User } from '@/lib/types';
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
 import AssertiveInterventionModal from './assertive-intervention-modal';
+import ManageEmployeesDialog from './manage-employees-dialog';
 
 const statusStyles: { [key in Status]: string } = {
   'Quote Pending': 'bg-gray-200 text-gray-800',
@@ -71,11 +73,13 @@ const statusStyles: { [key in Status]: string } = {
 
 export default function ProjectDashboard() {
   const [projects, setProjects] = useState<Project[]>(initialProjects);
+  const [users, setUsers] = useState<User[]>(initialUsers);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAssignee, setFilterAssignee] = useState('all');
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isInterventionModalOpen, setInterventionModalOpen] = useState(false);
+  const [isManageEmployeesOpen, setManageEmployeesOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState(new Date());
 
@@ -174,6 +178,41 @@ export default function ProjectDashboard() {
   const handleInterventionClick = (project: Project) => {
     setSelectedProject(project);
     setInterventionModalOpen(true);
+  };
+  
+  const handleAddUser = (name: string) => {
+    const newUser: User = {
+      id: `user-${Date.now()}`,
+      name,
+      avatarUrl: `https://i.pravatar.cc/40?u=user-${Date.now()}`,
+    };
+    setUsers(prev => [...prev, newUser]);
+    toast({
+      title: 'Employee Added',
+      description: `${name} has been added to the team.`,
+    });
+  };
+  
+  const handleDeleteUser = (userId: string) => {
+    // Check if user is assigned to any projects
+    const isAssigned = projects.some(p => p.assignedTo.id === userId);
+    if (isAssigned) {
+      toast({
+        variant: 'destructive',
+        title: 'Cannot Delete Employee',
+        description: 'This employee is assigned to one or more projects. Please reassign the projects first.',
+      });
+      return;
+    }
+
+    const userToDelete = users.find(u => u.id === userId);
+    setUsers(prev => prev.filter(u => u.id !== userId));
+    if (userToDelete) {
+        toast({
+            title: 'Employee Deleted',
+            description: `${userToDelete.name} has been removed from the team.`,
+        });
+    }
   };
 
   const getNeedsAttention = (project: Project) => {
@@ -275,6 +314,10 @@ export default function ProjectDashboard() {
                   ))}
                 </SelectContent>
               </Select>
+               <Button onClick={() => setManageEmployeesOpen(true)} variant="outline">
+                <Users className="mr-2 h-4 w-4" />
+                Manage Employees
+              </Button>
                <Button onClick={() => setAddDialogOpen(true)} className="w-full md:w-auto">
                 <PlusCircle className="mr-2 h-4 w-4" />
                 Add Project
@@ -391,6 +434,13 @@ export default function ProjectDashboard() {
         </CardContent>
       </Card>
       <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={handleAddProject} users={users} />
+      <ManageEmployeesDialog 
+        open={isManageEmployeesOpen} 
+        onOpenChange={setManageEmployeesOpen} 
+        users={users}
+        onAddUser={handleAddUser}
+        onDeleteUser={handleDeleteUser}
+      />
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <AssertiveInterventionModal open={isInterventionModalOpen} onOpenChange={setInterventionModalOpen} project={selectedProject} />}
     </>
