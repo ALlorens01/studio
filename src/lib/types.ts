@@ -8,6 +8,8 @@ export type Status =
   | 'On Hold'
   | 'Closed';
 
+export type Priority = 'High' | 'Medium' | 'Low';
+
 export type User = {
   id: string;
   name: string;
@@ -17,15 +19,18 @@ export type User = {
 export type Project = {
   id: string;
   clientName: string;
+  quoteTitle: string;
   assignedTo: User;
   status: Status;
+  priority: Priority;
   deadline: string; // ISO 8601 date string
-  quoteAmount: number;
+  estimatedValue: number;
   quoteUploaded: boolean;
+  quoteFileName?: string;
   lastInteractionDate: string; // ISO 8601 date string
-  clientProfile: string;
-  interactionHistory: string;
+  last3Interactions: string;
   projectDetails: string;
   creationDate: string; // ISO 8601 date string
   quoteSentDate?: string; // ISO 8601 date string
+  clientProfile: string;
 };

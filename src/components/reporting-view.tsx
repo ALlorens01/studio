@@ -1,0 +1,91 @@
+"use client";
+
+import { useState, useMemo } from 'react';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { projects as initialProjects, users as initialUsers } from '@/lib/data';
+import type { Project, User } from '@/lib/types';
+import { isThisMonth, parseISO } from 'date-fns';
+
+type SalesReport = {
+  user: User;
+  totalQuotes: number;
+  closingRatio: number;
+};
+
+export default function ReportingView() {
+  const [projects] = useState<Project[]>(initialProjects);
+  const [users] = useState<User[]>(initialUsers);
+
+  const salesReport = useMemo((): SalesReport[] => {
+    return users.map(user => {
+      const userProjects = projects.filter(p => p.assignedTo.id === user.id);
+      
+      const quotesThisMonth = userProjects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
+
+      const closedProjects = userProjects.filter(p => p.status === 'Approved' || p.status === 'Rejected');
+      const wonProjects = closedProjects.filter(p => p.status === 'Approved').length;
+
+      const closingRatio = closedProjects.length > 0 ? (wonProjects / closedProjects.length) * 100 : 0;
+
+      return {
+        user,
+        totalQuotes: quotesThisMonth,
+        closingRatio: parseFloat(closingRatio.toFixed(2)),
+      };
+    });
+  }, [projects, users]);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="font-headline text-3xl">Manager Reporting View</CardTitle>
+        <CardDescription>
+          Key performance metrics for each salesperson.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Salesperson</TableHead>
+              <TableHead>Total Quotes Submitted (This Month)</TableHead>
+              <TableHead>Closing Ratio (Won/Total Closed)</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {salesReport.map(({ user, totalQuotes, closingRatio }) => (
+              <TableRow key={user.id}>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <Avatar className="h-8 w-8">
+                      <AvatarImage src={user.avatarUrl} alt={user.name} />
+                      <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                    </Avatar>
+                    <span className="font-medium">{user.name}</span>
+                  </div>
+                </TableCell>
+                <TableCell>{totalQuotes}</TableCell>
+                <TableCell>{closingRatio}%</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}

@@ -20,6 +20,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -37,13 +38,17 @@ import { Calendar } from '@/components/ui/calendar';
 import { CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, formatISO } from 'date-fns';
-import type { User, Project } from '@/lib/types';
+import type { User, Project, Priority } from '@/lib/types';
 
 const formSchema = z.object({
   clientName: z.string().min(2, { message: 'Client name must be at least 2 characters.' }),
+  quoteTitle: z.string().min(2, { message: 'Quote title must be at least 2 characters.' }),
   assignedToId: z.string({ required_error: 'Please select a salesperson.' }),
   deadline: z.date({ required_error: 'A deadline date is required.' }),
-  quoteAmount: z.coerce.number().min(0, { message: 'Quote amount must be a positive number.' }),
+  estimatedValue: z.coerce.number().min(0, { message: 'Estimated value must be a positive number.' }),
+  priority: z.enum(['High', 'Medium', 'Low']),
+  last3Interactions: z.string().optional(),
+  quoteFile: z.any().optional(),
 });
 
 type AddProjectDialogProps = {
@@ -58,7 +63,10 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     resolver: zodResolver(formSchema),
     defaultValues: {
       clientName: '',
-      quoteAmount: 0,
+      quoteTitle: '',
+      estimatedValue: 0,
+      priority: 'Medium',
+      last3Interactions: '',
     },
   });
 
@@ -68,17 +76,21 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
 
     const now = new Date();
     const newProject: Omit<Project, 'id'> = {
-      ...values,
+      clientName: values.clientName,
+      quoteTitle: values.quoteTitle,
       assignedTo,
       deadline: formatISO(values.deadline),
+      estimatedValue: values.estimatedValue,
+      priority: values.priority,
       status: 'Quote Pending',
-      quoteUploaded: false,
+      quoteUploaded: !!values.quoteFile?.[0]?.name,
+      quoteFileName: values.quoteFile?.[0]?.name,
       lastInteractionDate: formatISO(now),
       creationDate: formatISO(now),
+      last3Interactions: values.last3Interactions || 'Initial contact.',
       // Mock AI-related fields
       clientProfile: `Client profile for ${values.clientName}.`,
-      interactionHistory: 'Initial contact.',
-      projectDetails: `New project for ${values.clientName} with a quote of $${values.quoteAmount}.`,
+      projectDetails: `New project for ${values.clientName} with a quote of $${values.estimatedValue}.`,
     };
 
     onAddProject(newProject);
@@ -88,7 +100,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[525px]">
         <DialogHeader>
           <DialogTitle className="font-headline">Add New Project</DialogTitle>
           <DialogDescription>
@@ -97,19 +109,34 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-4">
-            <FormField
-              control={form.control}
-              name="clientName"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Client Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Innovate Corp" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="grid grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="clientName"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Client Name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Innovate Corp" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="quoteTitle"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Quote Title</FormLabel>
+                    <FormControl>
+                      <Input placeholder="Q4 Enterprise Solution" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
             <FormField
               control={form.control}
               name="assignedToId"
@@ -132,20 +159,44 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="quoteAmount"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Quote Amount</FormLabel>
-                  <FormControl>
-                    <Input type="number" placeholder="50000" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
+            <div className="grid grid-cols-2 gap-4">
+              <FormField
+                control={form.control}
+                name="estimatedValue"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Estimated Value</FormLabel>
+                    <FormControl>
+                      <Input type="number" placeholder="50000" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="priority"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Priority</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select priority" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="High">High</SelectItem>
+                        <SelectItem value="Medium">Medium</SelectItem>
+                        <SelectItem value="Low">Low</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+             <FormField
               control={form.control}
               name="deadline"
               render={({ field }) => (
@@ -184,6 +235,32 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                   </Popover>
                   <FormMessage />
                 </FormItem>
+              )}
+            />
+             <FormField
+              control={form.control}
+              name="last3Interactions"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Last 3 Interactions</FormLabel>
+                  <FormControl>
+                    <Textarea placeholder="e.g., 'Called 10/10, left VM'" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="quoteFile"
+              render={({ field }) => (
+                  <FormItem>
+                  <FormLabel>Attach Quote (PDF)</FormLabel>
+                  <FormControl>
+                      <Input type="file" accept=".pdf" onChange={(e) => field.onChange(e.target.files)} />
+                  </FormControl>
+                  <FormMessage />
+                  </FormItem>
               )}
             />
             <DialogFooter>

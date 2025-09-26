@@ -41,6 +41,7 @@ import {
   Bell,
   AlertCircle,
   Users,
+  FileUp,
 } from 'lucide-react';
 import {
   format,
@@ -53,7 +54,8 @@ import {
 import { useToast } from '@/hooks/use-toast';
 
 import { projects as initialProjects, users as initialUsers } from '@/lib/data';
-import type { Project, Status, User } from '@/lib/types';
+import type { Project, Status, User, Priority } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
@@ -71,11 +73,18 @@ const statusStyles: { [key in Status]: string } = {
   Closed: 'bg-gray-500 text-white',
 };
 
+const priorityStyles: { [key in Priority]: string } = {
+  High: 'border-red-500 text-red-500',
+  Medium: 'border-yellow-500 text-yellow-500',
+  Low: 'border-green-500 text-green-500',
+};
+
 export default function ProjectDashboard() {
   const [projects, setProjects] = useState<Project[]>(initialProjects);
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAssignee, setFilterAssignee] = useState('all');
+  const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isInterventionModalOpen, setInterventionModalOpen] = useState(false);
@@ -95,13 +104,18 @@ export default function ProjectDashboard() {
   const filteredProjects = useMemo(() => {
     return projects
       .filter((project) =>
-        project.clientName.toLowerCase().includes(searchQuery.toLowerCase())
+        (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) || 
+        project.assignedTo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        project.priority.toLowerCase().includes(searchQuery.toLowerCase()))
       )
       .filter(
         (project) =>
           filterAssignee === 'all' || project.assignedTo.id === filterAssignee
+      ).filter(
+        (project) => 
+          filterPriority === 'all' || project.priority === filterPriority
       );
-  }, [projects, searchQuery, filterAssignee]);
+  }, [projects, searchQuery, filterAssignee, filterPriority]);
 
   const overdueQuoteProjects = useMemo(() => {
     return projects.filter(p => 
@@ -138,7 +152,7 @@ export default function ProjectDashboard() {
       return;
     }
     const quoteSentDate = newStatus === 'Quote Sent' ? new Date().toISOString() : project.quoteSentDate;
-    handleUpdateProject({ ...project, status: newStatus, quoteSentDate });
+    handleUpdateProject({ ...project, status: newStatus, quoteSentDate, lastInteractionDate: new Date().toISOString() });
     toast({
       title: 'Status Updated',
       description: `${project.clientName}'s status changed to ${newStatus}.`,
@@ -163,7 +177,9 @@ export default function ProjectDashboard() {
   }
 
   const handleSimulateUpload = (project: Project) => {
-    handleUpdateProject({ ...project, quoteUploaded: true });
+    // In a real app, this would open a file dialog and handle the upload.
+    // For now, we'll just simulate it.
+    handleUpdateProject({ ...project, quoteUploaded: true, quoteFileName: 'quote.pdf' });
     toast({
       title: 'Quote Uploaded',
       description: `A mock quote has been attached to ${project.clientName}.`,
@@ -194,7 +210,6 @@ export default function ProjectDashboard() {
   };
   
   const handleDeleteUser = (userId: string) => {
-    // Check if user is assigned to any projects
     const isAssigned = projects.some(p => p.assignedTo.id === userId);
     if (isAssigned) {
       toast({
@@ -219,10 +234,10 @@ export default function ProjectDashboard() {
     const daysSince = differenceInDays(now, parseISO(project.lastInteractionDate));
     const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
     
-    if (project.status === 'Approved' || project.status === 'Rejected') return false;
+    if (project.status === 'Approved' || project.status === 'Rejected' || project.status === 'Closed') return false;
 
     if (project.status === 'Quote Sent' && daysSince > 7) return true;
-    if (daysToDeadline < 5 && daysToDeadline > 0) return true;
+    if (daysToDeadline < 5 && daysToDeadline >= 0) return true;
     if (daysSince > 14) return true;
 
     return false;
@@ -232,7 +247,9 @@ export default function ProjectDashboard() {
     if (
       project.status === 'Quote Sent' &&
       project.quoteSentDate &&
-      differenceInHours(now, parseISO(project.quoteSentDate)) > 24
+      differenceInHours(now, parseISO(project.quoteSentDate)) > 24 &&
+      project.status !== 'Follow-up in Progress' &&
+      project.status !== 'Closed'
     ) {
       return 'Client Contact Check: The client has not updated the status. Contact the client now to ensure continuity of the sales process. I suggest you schedule a follow-up call immediately.';
     }
@@ -247,7 +264,7 @@ export default function ProjectDashboard() {
             <CardHeader>
               <CardTitle className="text-red-700 flex items-center gap-2">
                 <AlertCircle className="h-6 w-6" />
-                URGENT ACTION: Unsent Quotes &gt; 24 Hours
+                URGENT ACTION: Unsent Quotes > 24 Hours
               </CardTitle>
               <CardDescription className="text-red-600">
                 The following projects have quotes that have not been sent for over 24 hours.
@@ -295,7 +312,7 @@ export default function ProjectDashboard() {
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   type="search"
-                  placeholder="Filter by client..."
+                  placeholder="Filter by client, person, priority..."
                   className="pl-8"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -314,6 +331,17 @@ export default function ProjectDashboard() {
                   ))}
                 </SelectContent>
               </Select>
+              <Select value={filterPriority} onValueChange={(value) => setFilterPriority(value as Priority | 'all')}>
+                <SelectTrigger className="w-full md:w-[180px]">
+                  <SelectValue placeholder="Filter by priority" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Priorities</SelectItem>
+                  <SelectItem value="High">High</SelectItem>
+                  <SelectItem value="Medium">Medium</SelectItem>
+                  <SelectItem value="Low">Low</SelectItem>
+                </SelectContent>
+              </Select>
                <Button onClick={() => setManageEmployeesOpen(true)} variant="outline">
                 <Users className="mr-2 h-4 w-4" />
                 Manage Employees
@@ -329,10 +357,11 @@ export default function ProjectDashboard() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Client</TableHead>
+                <TableHead>Client / Quote Title</TableHead>
                 <TableHead>Assigned To</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Quote</TableHead>
+                <TableHead>Value</TableHead>
+                <TableHead>Priority</TableHead>
                 <TableHead>Deadline</TableHead>
                 <TableHead>Last Interaction</TableHead>
                 <TableHead>Actions</TableHead>
@@ -346,6 +375,7 @@ export default function ProjectDashboard() {
                   <TableRow key={project.id} className={isOverdue ? 'bg-red-50' : ''}>
                     <TableCell className="font-medium">
                       <div>{project.clientName}</div>
+                      <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
                       {followUpPrompt && (
                         <div className="text-xs text-blue-600 mt-1 flex items-center gap-1">
                           <Bell className="h-3 w-3" />
@@ -384,11 +414,11 @@ export default function ProjectDashboard() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <span>${project.quoteAmount.toLocaleString()}</span>
-                        {!project.quoteUploaded && (
-                          <Button variant="outline" size="sm" onClick={() => handleSimulateUpload(project)}>Upload</Button>
-                        )}
+                        <span>${project.estimatedValue.toLocaleString()}</span>
                       </div>
+                    </TableCell>
+                     <TableCell>
+                      <Badge variant="outline" className={cn(priorityStyles[project.priority])}>{project.priority}</Badge>
                     </TableCell>
                     <TableCell>{format(parseISO(project.deadline), 'MMM d, yyyy')}</TableCell>
                      <TableCell>
@@ -417,6 +447,7 @@ export default function ProjectDashboard() {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => handleSimulateUpload(project)}>
+                              <FileUp className="mr-2 h-4 w-4" />
                               Upload Quote
                             </DropdownMenuItem>
                             <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteProject(project.id)}>
