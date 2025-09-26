@@ -27,6 +27,7 @@ export type Project = {
   estimatedValue: number;
   quoteUploaded: boolean;
   quoteFileName?: string;
+  quoteApproved: boolean;
   lastInteractionDate: string; // ISO 8601 date string
   last3Interactions: string;
   projectDetails: string;

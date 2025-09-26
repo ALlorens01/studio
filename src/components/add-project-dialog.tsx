@@ -85,6 +85,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
       status: 'Quote Pending',
       quoteUploaded: !!values.quoteFile?.[0]?.name,
       quoteFileName: values.quoteFile?.[0]?.name,
+      quoteApproved: false,
       lastInteractionDate: formatISO(now),
       creationDate: formatISO(now),
       last3Interactions: values.last3Interactions || 'Initial contact.',

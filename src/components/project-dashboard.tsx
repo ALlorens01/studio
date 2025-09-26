@@ -42,6 +42,7 @@ import {
   AlertCircle,
   Users,
   FileUp,
+  Gavel,
 } from 'lucide-react';
 import {
   format,
@@ -61,6 +62,7 @@ import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
 import AssertiveInterventionModal from './assertive-intervention-modal';
 import ManageEmployeesDialog from './manage-employees-dialog';
+import ReviewQuoteModal from './review-quote-modal';
 
 const statusStyles: { [key in Status]: string } = {
   'Quote Pending': 'bg-gray-200 text-gray-800',
@@ -89,6 +91,7 @@ export default function ProjectDashboard() {
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isInterventionModalOpen, setInterventionModalOpen] = useState(false);
   const [isManageEmployeesOpen, setManageEmployeesOpen] = useState(false);
+  const [isReviewQuoteModalOpen, setReviewQuoteModalOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState(new Date());
 
@@ -143,14 +146,23 @@ export default function ProjectDashboard() {
   );
 
   const handleStatusChange = (project: Project, newStatus: Status) => {
-    if (newStatus === 'Quote Sent' && !project.quoteUploaded) {
+     if (!project.quoteUploaded) {
       toast({
         variant: 'destructive',
         title: 'Action Restricted',
-        description: 'Please upload a quote document before marking as "Quote Sent".',
+        description: 'A quote document must be uploaded before changing the status.',
       });
       return;
     }
+    if (!project.quoteApproved) {
+      toast({
+        variant: 'destructive',
+        title: 'Action Restricted',
+        description: 'The quote must be approved by a manager before changing the status.',
+      });
+      return;
+    }
+    
     const quoteSentDate = newStatus === 'Quote Sent' ? new Date().toISOString() : project.quoteSentDate;
     handleUpdateProject({ ...project, status: newStatus, quoteSentDate, lastInteractionDate: new Date().toISOString() });
     toast({
@@ -177,8 +189,6 @@ export default function ProjectDashboard() {
   }
 
   const handleSimulateUpload = (project: Project) => {
-    // In a real app, this would open a file dialog and handle the upload.
-    // For now, we'll just simulate it.
     handleUpdateProject({ ...project, quoteUploaded: true, quoteFileName: 'quote.pdf' });
     toast({
       title: 'Quote Uploaded',
@@ -195,6 +205,20 @@ export default function ProjectDashboard() {
     setSelectedProject(project);
     setInterventionModalOpen(true);
   };
+  
+  const handleReviewQuoteClick = (project: Project) => {
+    setSelectedProject(project);
+    setReviewQuoteModalOpen(true);
+  };
+
+  const handleApproveQuote = (projectId: string) => {
+    setProjects(prev => prev.map(p => p.id === projectId ? {...p, quoteApproved: true} : p));
+    toast({
+      title: 'Quote Approved',
+      description: 'The quote has been approved and the status can now be updated.'
+    });
+    setReviewQuoteModalOpen(false);
+  }
   
   const handleAddUser = (name: string) => {
     const newUser: User = {
@@ -371,6 +395,8 @@ export default function ProjectDashboard() {
               {filteredProjects.map((project) => {
                 const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24;
                 const followUpPrompt = getFollowUpPrompt(project);
+                const canChangeStatus = project.quoteUploaded && project.quoteApproved;
+
                 return (
                   <TableRow key={project.id} className={isOverdue ? 'bg-red-50' : ''}>
                     <TableCell className="font-medium">
@@ -393,8 +419,12 @@ export default function ProjectDashboard() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Select value={project.status} onValueChange={(value: Status) => handleStatusChange(project, value)}>
-                          <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent">
+                      <Select 
+                        value={project.status} 
+                        onValueChange={(value: Status) => handleStatusChange(project, value)}
+                        disabled={!canChangeStatus}
+                      >
+                          <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent disabled:opacity-50 disabled:cursor-not-allowed">
                               <SelectValue>
                                   <Badge className={`${statusStyles[project.status]} hover:${statusStyles[project.status]}`}>{project.status}</Badge>
                               </SelectValue>
@@ -403,14 +433,18 @@ export default function ProjectDashboard() {
                               {Object.keys(statusStyles).map(status => (
                                   <SelectItem 
                                     key={status} 
-                                    value={status} 
-                                    disabled={status === 'Quote Sent' && !project.quoteUploaded}
+                                    value={status}
                                   >
                                       <Badge className={`${statusStyles[status as Status]} hover:${statusStyles[status as Status]}`}>{status}</Badge>
                                   </SelectItem>
                               ))}
                           </SelectContent>
                       </Select>
+                      {!canChangeStatus && (
+                          <div className="text-xs text-muted-foreground mt-1">
+                            {!project.quoteUploaded ? 'Upload quote to proceed.' : 'Awaiting manager approval.'}
+                          </div>
+                        )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -426,6 +460,12 @@ export default function ProjectDashboard() {
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
+                        {project.quoteUploaded && !project.quoteApproved && (
+                           <Button variant="ghost" size="icon" onClick={() => handleReviewQuoteClick(project)}>
+                             <Gavel className="h-5 w-5 text-blue-600" />
+                             <span className="sr-only">Review Quote</span>
+                           </Button>
+                        )}
                         {isOverdue && (
                           <Button variant="ghost" size="icon" onClick={() => handleInterventionClick(project)}>
                             <AlertCircle className="h-5 w-5 text-red-600 animate-pulse" />
@@ -474,6 +514,7 @@ export default function ProjectDashboard() {
       />
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <AssertiveInterventionModal open={isInterventionModalOpen} onOpenChange={setInterventionModalOpen} project={selectedProject} />}
+      {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} />}
     </>
   );
 }
