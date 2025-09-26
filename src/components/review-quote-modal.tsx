@@ -17,18 +17,6 @@ import { useToast } from '@/hooks/use-toast';
 import { generateQuoteSummary, GenerateQuoteSummaryOutput } from '@/ai/flows/generate-quote-summary';
 import type { Project } from '@/lib/types';
 
-// Mock function to simulate file to data URI conversion
-const fileToDataUri = async (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-        resolve(reader.result as string);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-    });
-};
-
 type ReviewQuoteModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -55,14 +43,17 @@ export default function ReviewQuoteModal({
         setSummary(null);
 
         try {
-          // In a real app, you would fetch the file from storage.
-          // Here, we'll create a mock PDF file object.
-          const mockPdfBlob = new Blob(['Mock PDF content for ' + project.quoteFileName], { type: 'application/pdf' });
-          const mockPdfFile = new File([mockPdfBlob], project.quoteFileName, { type: 'application/pdf' });
+          // In a real app, you would fetch the file content from storage.
+          // Here, we'll use the project details as mock content.
+          const mockQuoteContent = `
+            Quote for: ${project.clientName}
+            Title: ${project.quoteTitle}
+            Estimated Value: $${project.estimatedValue.toLocaleString()}
+            Details: ${project.projectDetails}
+            Interactions: ${project.last3Interactions}
+          `;
 
-          const dataUri = await fileToDataUri(mockPdfFile);
-
-          const result = await generateQuoteSummary({ quoteDocumentDataUri: dataUri });
+          const result = await generateQuoteSummary({ quoteContent: mockQuoteContent });
           setSummary(result);
         } catch (e) {
           console.error(e);

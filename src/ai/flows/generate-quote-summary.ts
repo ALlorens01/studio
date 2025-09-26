@@ -12,11 +12,9 @@ import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const GenerateQuoteSummaryInputSchema = z.object({
-  quoteDocumentDataUri: z
+  quoteContent: z
     .string()
-    .describe(
-      "The quote document, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
-    ),
+    .describe('The text content of the quote document to be summarized.'),
 });
 export type GenerateQuoteSummaryInput = z.infer<typeof GenerateQuoteSummaryInputSchema>;
 
@@ -36,12 +34,12 @@ const prompt = ai.definePrompt({
   output: {schema: GenerateQuoteSummaryOutputSchema},
   prompt: `You are an AI assistant helping sales representatives summarize quote documents.
 
-  Please provide a concise summary of the key information in the quote document, including:
+  Please provide a concise summary of the key information in the provided quote content, including:
   - Pricing
   - Payment terms
   - Main offerings
 
-  Quote Document: {{media url=quoteDocumentDataUri}}
+  Quote Content: {{{quoteContent}}}
   Summary: `,
 });
 
