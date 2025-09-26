@@ -34,7 +34,7 @@ const SuggestFollowUpActionsOutputSchema = z.object({
     .describe('A list of suggested follow-up actions, tailored to the client and project.'),
   reasoning: z
     .string()
-    .describe('Explanation of why each action is suggested, based on the input data.'),
+    .describe('A brief, concise explanation of why the actions are suggested.'),
 });
 
 export type SuggestFollowUpActionsOutput = z.infer<typeof SuggestFollowUpActionsOutputSchema>;
@@ -51,7 +51,7 @@ const prompt = ai.definePrompt({
   output: {schema: SuggestFollowUpActionsOutputSchema},
   prompt: `You are an AI-powered sales assistant, skilled at suggesting effective follow-up actions.
 
-  Based on the client profile, interaction history, project details, and time since last interaction, suggest a list of follow-up actions. Explain the reasoning behind each suggestion.
+  Based on the client profile, interaction history, project details, and time since last interaction, suggest a list of follow-up actions. Provide a brief and concise reasoning for the suggestions.
 
   Client Profile: {{{clientProfile}}}
   Interaction History: {{{interactionHistory}}}
@@ -63,7 +63,7 @@ const prompt = ai.definePrompt({
   - Personalization based on client profile and interaction history.
   - Project specifics and potential roadblocks.
 
-  Format your response as a list of suggested actions with a clear explanation for each.
+  Format your response as a list of suggested actions with a clear explanation for each. Keep the reasoning short.
   `,
 });
 
