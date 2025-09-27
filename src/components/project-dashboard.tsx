@@ -93,9 +93,10 @@ export default function ProjectDashboard() {
   const [isManageEmployeesOpen, setManageEmployeesOpen] = useState(false);
   const [isReviewQuoteModalOpen, setReviewQuoteModalOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
-  const [now, setNow] = useState(new Date());
+  const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
+    setNow(new Date());
     const timer = setInterval(() => {
       setNow(new Date());
     }, 60000); // Update every minute to re-evaluate time-based conditions
@@ -121,6 +122,7 @@ export default function ProjectDashboard() {
   }, [projects, searchQuery, filterAssignee, filterPriority]);
 
   const overdueQuoteProjects = useMemo(() => {
+    if (!now) return [];
     return projects.filter(p => 
       (p.status === 'Quote Pending' || p.status === 'Quote in Progress') &&
       differenceInHours(now, parseISO(p.creationDate)) > 24
@@ -128,6 +130,7 @@ export default function ProjectDashboard() {
   }, [projects, now]);
 
   const missedDeadlineProjects = useMemo(() => {
+    if (!now) return [];
     return projects.filter(p => 
       isAfter(now, parseISO(p.deadline)) && 
       !['Approved', 'Rejected', 'Closed'].includes(p.status)
@@ -255,6 +258,7 @@ export default function ProjectDashboard() {
   };
 
   const getNeedsAttention = (project: Project) => {
+    if (!now) return false;
     const daysSince = differenceInDays(now, parseISO(project.lastInteractionDate));
     const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
     
@@ -269,6 +273,7 @@ export default function ProjectDashboard() {
   
   const getFollowUpPrompt = (project: Project) => {
     if (
+      now &&
       project.status === 'Quote Sent' &&
       project.quoteSentDate &&
       differenceInHours(now, parseISO(project.quoteSentDate)) > 24 &&
@@ -279,6 +284,10 @@ export default function ProjectDashboard() {
     }
     return null;
   };
+
+  if (!now) {
+    return null; // or a loading skeleton
+  }
 
   return (
     <>
