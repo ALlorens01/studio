@@ -63,6 +63,7 @@ import AiSuggestionModal from './ai-suggestion-modal';
 import AssertiveInterventionModal from './assertive-intervention-modal';
 import ManageEmployeesDialog from './manage-employees-dialog';
 import ReviewQuoteModal from './review-quote-modal';
+import ReassignProjectsDialog from './reassign-projects-dialog';
 
 const statusStyles: { [key in Status]: string } = {
   'Quote Pending': 'bg-gray-200 text-gray-800',
@@ -92,6 +93,8 @@ export default function ProjectDashboard() {
   const [isInterventionModalOpen, setInterventionModalOpen] = useState(false);
   const [isManageEmployeesOpen, setManageEmployeesOpen] = useState(false);
   const [isReviewQuoteModalOpen, setReviewQuoteModalOpen] = useState(false);
+  const [isReassignDialogOpen, setReassignDialogOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState<Date | null>(null);
 
@@ -237,24 +240,41 @@ export default function ProjectDashboard() {
   };
   
   const handleDeleteUser = (userId: string) => {
-    const isAssigned = projects.some(p => p.assignedTo.id === userId);
-    if (isAssigned) {
-      toast({
-        variant: 'destructive',
-        title: 'Cannot Delete Employee',
-        description: 'This employee is assigned to one or more projects. Please reassign the projects first.',
-      });
-      return;
-    }
+    const user = users.find(u => u.id === userId);
+    if (!user) return;
 
-    const userToDelete = users.find(u => u.id === userId);
-    setUsers(prev => prev.filter(u => u.id !== userId));
-    if (userToDelete) {
-        toast({
-            title: 'Employee Deleted',
-            description: `${userToDelete.name} has been removed from the team.`,
-        });
+    const assignedProjects = projects.filter(p => p.assignedTo.id === userId);
+    
+    if (assignedProjects.length > 0) {
+      setUserToDelete(user);
+      setReassignDialogOpen(true);
+    } else {
+      setUsers(prev => prev.filter(u => u.id !== userId));
+      toast({
+          title: 'Employee Deleted',
+          description: `${user.name} has been removed from the team.`,
+      });
     }
+  };
+
+  const handleReassignAndclose = (fromUserId: string, toUserId: string) => {
+    const toUser = users.find(u => u.id === toUserId);
+    if (!toUser) return;
+    
+    setProjects(prev => 
+      prev.map(p => p.assignedTo.id === fromUserId ? {...p, assignedTo: toUser} : p)
+    );
+
+    const fromUser = users.find(u => u.id === fromUserId);
+    setUsers(prev => prev.filter(u => u.id !== fromUserId));
+    
+    setReassignDialogOpen(false);
+    setUserToDelete(null);
+
+    toast({
+      title: 'Projects Reassigned & Employee Deleted',
+      description: `Projects from ${fromUser?.name} have been reassigned to ${toUser.name}, and the employee has been removed.`,
+    });
   };
 
   const getNeedsAttention = (project: Project) => {
@@ -521,6 +541,16 @@ export default function ProjectDashboard() {
         onAddUser={handleAddUser}
         onDeleteUser={handleDeleteUser}
       />
+      {userToDelete && (
+        <ReassignProjectsDialog
+          open={isReassignDialogOpen}
+          onOpenChange={setReassignDialogOpen}
+          userToDelete={userToDelete}
+          users={users.filter(u => u.id !== userToDelete.id)}
+          projectsToReassign={projects.filter(p => p.assignedTo.id === userToDelete.id)}
+          onReassignAndClose={handleReassignAndclose}
+        />
+      )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <AssertiveInterventionModal open={isInterventionModalOpen} onOpenChange={setInterventionModalOpen} project={selectedProject} />}
       {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} />}
