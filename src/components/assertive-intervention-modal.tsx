@@ -53,11 +53,11 @@ export default function AssertiveInterventionModal({
             Para el proyecto: <span className="font-semibold">{project?.clientName}</span>. Se ha superado el límite de 24 horas.
           </DialogDescription>
         </DialogHeader>
-        <div className="py-4 space-y-4">
-          <p className="text-red-900 font-semibold">
+        <div className="py-4 space-y-4 text-red-900">
+          <p className="font-semibold">
             ¿Cuál es el obstáculo preciso que impide que se envíe esta cotización?
           </p>
-          <p className="text-red-900 font-semibold">
+          <p className="font-semibold">
             ¿Cómo se puede proporcionar asistencia inmediata del equipo o de la gerencia?
           </p>
         </div>
