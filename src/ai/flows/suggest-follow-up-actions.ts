@@ -54,7 +54,7 @@ const prompt = ai.definePrompt({
   Based on the client profile, interaction history, project details, and time since last interaction, suggest a list of follow-up actions. Provide a brief and concise reasoning for the suggestions.
 
   Client Profile: {{{clientProfile}}}
-  Last 3 Interactions: {{{interactionHistory}}}
+  Interaction History: {{{interactionHistory}}}
   Project Details: {{{projectDetails}}}
   Days Since Last Interaction: {{{daysSinceLastInteraction}}}
 

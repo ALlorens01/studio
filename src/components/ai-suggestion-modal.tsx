@@ -32,7 +32,7 @@ export default function AiSuggestionModal({ open, onOpenChange, project }: AiSug
     if (!project) return null;
     return {
       clientProfile: project.clientProfile,
-      last3Interactions: project.last3Interactions,
+      interactionHistory: project.last3Interactions,
       projectDetails: project.projectDetails,
       daysSinceLastInteraction: differenceInDays(new Date(), parseISO(project.lastInteractionDate)),
     };
