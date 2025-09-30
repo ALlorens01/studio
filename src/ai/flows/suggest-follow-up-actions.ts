@@ -49,21 +49,21 @@ const prompt = ai.definePrompt({
   name: 'suggestFollowUpActionsPrompt',
   input: {schema: SuggestFollowUpActionsInputSchema},
   output: {schema: SuggestFollowUpActionsOutputSchema},
-  prompt: `You are an AI-powered sales assistant, skilled at suggesting effective follow-up actions.
+  prompt: `Eres un asistente de ventas con IA, experto en sugerir acciones de seguimiento efectivas. Tu respuesta DEBE estar en español.
 
-  Based on the client profile, interaction history, project details, and time since last interaction, suggest a list of follow-up actions. Provide a brief and concise reasoning for the suggestions.
+  Basado en el perfil del cliente, el historial de interacciones, los detalles del proyecto y el tiempo desde la última interacción, sugiere una lista de acciones de seguimiento. Proporciona un razonamiento breve y conciso para las sugerencias.
 
-  Client Profile: {{{clientProfile}}}
-  Interaction History: {{{interactionHistory}}}
-  Project Details: {{{projectDetails}}}
-  Days Since Last Interaction: {{{daysSinceLastInteraction}}}
+  Perfil del Cliente: {{{clientProfile}}}
+  Historial de Interacciones: {{{interactionHistory}}}
+  Detalles del Proyecto: {{{projectDetails}}}
+  Días Desde la Última Interacción: {{{daysSinceLastInteraction}}}
 
-  Consider the following when suggesting actions:
-  - Urgency based on time since last interaction.
-  - Personalization based on client profile and interaction history.
-  - Project specifics and potential roadblocks.
+  Considera lo siguiente al sugerir acciones:
+  - Urgencia basada en el tiempo desde la última interacción.
+  - Personalización basada en el perfil del cliente y el historial de interacciones.
+  - Especificidades del proyecto y posibles obstáculos.
 
-  Format your response as a list of suggested actions with a clear explanation for each. Keep the reasoning short.
+  Formatea tu respuesta como una lista de acciones sugeridas con una explicación clara para cada una. Mantén el razonamiento corto.
   `,
 });
 
