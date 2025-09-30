@@ -61,7 +61,7 @@ export default function AssertiveInterventionModal({
             ¿Cómo se puede proporcionar asistencia inmediata del equipo o de la gerencia?
           </p>
         </div>
-        <DialogFooter className="sm:justify-start">
+        <DialogFooter className="flex-col sm:flex-row sm:justify-start gap-2">
           <Button onClick={handleRequestSync} variant="destructive">
             Solicitar una sincronización de 5 minutos con el gerente
           </Button>
