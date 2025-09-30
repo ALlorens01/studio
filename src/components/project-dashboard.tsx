@@ -117,6 +117,7 @@ export default function ProjectDashboard() {
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
+    // Set initial date on client-side only to avoid hydration mismatch
     setNow(new Date());
     const timer = setInterval(() => {
       setNow(new Date());
@@ -170,21 +171,34 @@ export default function ProjectDashboard() {
   );
 
   const handleStatusChange = (project: Project, newStatus: Status) => {
-     if (!project.quoteUploaded) {
-      toast({
-        variant: 'destructive',
-        title: 'Acción Restringida',
-        description: 'Se debe cargar un documento de cotización antes de cambiar el estado.',
-      });
-      return;
-    }
-    if (!project.quoteApproved) {
-      toast({
-        variant: 'destructive',
-        title: 'Acción Restringida',
-        description: 'La cotización debe ser aprobada por un gerente antes de cambiar el estado.',
-      });
-      return;
+    const isAdvancingToSentOrBeyond = [
+      'Quote Sent',
+      'Follow-up in Progress',
+      'Approved',
+      'Rejected',
+      'On Hold',
+      'Closed',
+    ].includes(newStatus);
+
+    if (newStatus === 'Quote in Progress') {
+      // Allow moving to 'In Progress' without any checks
+    } else if (isAdvancingToSentOrBeyond) {
+      if (!project.quoteUploaded) {
+        toast({
+          variant: 'destructive',
+          title: 'Acción Restringida',
+          description: 'Se debe cargar un documento de cotización antes de cambiar el estado a "Cotización Enviada" o posterior.',
+        });
+        return;
+      }
+      if (!project.quoteApproved) {
+        toast({
+          variant: 'destructive',
+          title: 'Acción Restringida',
+          description: 'La cotización debe ser aprobada por un gerente antes de poder ser enviada.',
+        });
+        return;
+      }
     }
     
     const quoteSentDate = newStatus === 'Quote Sent' ? new Date().toISOString() : project.quoteSentDate;
@@ -442,7 +456,33 @@ export default function ProjectDashboard() {
               {filteredProjects.map((project) => {
                 const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24;
                 const followUpPrompt = getFollowUpPrompt(project);
-                const canChangeStatus = project.quoteUploaded && project.quoteApproved;
+                
+                const isStatusChangeDisabled = (newStatus: Status) => {
+                  const isAdvancingToSentOrBeyond = [
+                    'Quote Sent',
+                    'Follow-up in Progress',
+                    'Approved',
+                    'Rejected',
+                    'On Hold',
+                    'Closed',
+                  ].includes(newStatus);
+                  
+                  if (isAdvancingToSentOrBeyond) {
+                    if (!project.quoteUploaded || !project.quoteApproved) return true;
+                  }
+
+                  return false;
+                };
+                
+                const getTooltipContent = () => {
+                  if (project.quoteUploaded && !project.quoteApproved) {
+                    return 'Esperando aprobación del gerente.';
+                  }
+                  if (!project.quoteUploaded) {
+                    return 'Cargue la cotización para continuar.';
+                  }
+                  return '';
+                }
 
                 return (
                   <TableRow key={project.id} className={isOverdue ? 'bg-red-50' : ''}>
@@ -469,7 +509,6 @@ export default function ProjectDashboard() {
                       <Select 
                         value={project.status} 
                         onValueChange={(value: Status) => handleStatusChange(project, value)}
-                        disabled={!canChangeStatus}
                       >
                           <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent disabled:opacity-50 disabled:cursor-not-allowed">
                               <SelectValue>
@@ -481,15 +520,16 @@ export default function ProjectDashboard() {
                                   <SelectItem 
                                     key={status} 
                                     value={status}
+                                    disabled={isStatusChangeDisabled(status as Status)}
                                   >
                                       <Badge className={`${statusStyles[status as Status]} hover:${statusStyles[status as Status]}`}>{statusTranslations[status as Status]}</Badge>
                                   </SelectItem>
                               ))}
                           </SelectContent>
                       </Select>
-                      {!canChangeStatus && (
+                      {getTooltipContent() && (
                           <div className="text-xs text-muted-foreground mt-1">
-                            {!project.quoteUploaded ? 'Cargue la cotización para continuar.' : 'Esperando aprobación del gerente.'}
+                            {getTooltipContent()}
                           </div>
                         )}
                     </TableCell>
@@ -575,3 +615,5 @@ export default function ProjectDashboard() {
     </>
   );
 }
+
+    
