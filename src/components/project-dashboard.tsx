@@ -335,10 +335,10 @@ export default function ProjectDashboard() {
             <CardHeader>
               <CardTitle className="text-red-700 flex items-center gap-2">
                 <AlertCircle className="h-6 w-6" />
-                ACCIÓN URGENTE: Cotizaciones no enviadas > 24 Horas
+                ACCIÓN URGENTE: Cotizaciones con más de 24 horas sin enviar
               </CardTitle>
               <CardDescription className="text-red-600">
-                Los siguientes proyectos tienen cotizaciones que no han sido enviadas en más de 24 horas.
+                Los siguientes proyectos han excedido el límite de 24 horas para el envío de cotizaciones. Se requiere acción inmediata.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -354,10 +354,10 @@ export default function ProjectDashboard() {
             <CardHeader>
               <CardTitle className="text-orange-700 flex items-center gap-2">
                 <AlertTriangle className="h-6 w-6" />
-                Alerta Persistente: Plazos Incumplidos
+                Alerta Persistente: Plazos de Cotización Incumplidos
               </CardTitle>
               <CardDescription className="text-orange-600">
-                Las fechas límite para estos proyectos han pasado. Actualice su estado inmediatamente.
+                Las fechas límite para estos proyectos han pasado. Actualice su estado o tome las medidas necesarias de inmediato.
               </CardDescription>
             </CardHeader>
             <CardContent>

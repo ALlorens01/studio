@@ -47,10 +47,10 @@ export default function AssertiveInterventionModal({
         <DialogHeader>
           <DialogTitle className="font-headline text-2xl text-red-800 flex items-center gap-2">
             <AlertCircle className="h-6 w-6" />
-            CRÍTICO: Envío de Cotización Atrasado
+            CRÍTICO: Envío de Cotización Vencido
           </DialogTitle>
           <DialogDescription className="text-red-700">
-            Para el proyecto: <span className="font-semibold">{project?.clientName}</span>
+            Para el proyecto: <span className="font-semibold">{project?.clientName}</span>. Se ha superado el límite de 24 horas.
           </DialogDescription>
         </DialogHeader>
         <div className="py-4 space-y-4">
