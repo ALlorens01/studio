@@ -42,6 +42,7 @@ import {
   Users,
   FileUp,
   Gavel,
+  Lightbulb,
 } from 'lucide-react';
 import {
   format,
@@ -308,23 +309,28 @@ export default function ProjectDashboard() {
     });
   };
 
+  const getFollowUpPrompt = (project: Project) => {
+    if (!now) return null;
+    if (['Approved', 'Rejected', 'Closed'].includes(project.status)) return null;
+
+    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
+      return 'Follow-up suggested to keep momentum.';
+    }
+    return null;
+  };
+  
   const getNeedsAttention = (project: Project) => {
     if (!now) return false;
     
     // Ignore closed projects
     if (['Approved', 'Rejected', 'Closed'].includes(project.status)) return false;
 
-    // Condition 1: Project has not been updated in over 24 hours
-    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
-      return true;
-    }
-
-    // Condition 2: Quote has been sent and over a week has passed
+    // Condition 1: Quote has been sent and over a week has passed
     if (project.status === 'Quote Sent' && differenceInDays(now, parseISO(project.lastInteractionDate)) > 7) {
       return true;
     }
 
-    // Condition 3: Deadline is approaching (less than 5 days away)
+    // Condition 2: Deadline is approaching (less than 5 days away)
     const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
     if (daysToDeadline < 5 && daysToDeadline >= 0) {
       return true;
@@ -451,6 +457,7 @@ export default function ProjectDashboard() {
             <TableBody>
               {filteredProjects.map((project) => {
                 const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24;
+                const followUpPrompt = getFollowUpPrompt(project);
                 
                 const isStatusChangeDisabled = (newStatus: Status) => {
                   if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
@@ -488,6 +495,9 @@ export default function ProjectDashboard() {
                     <TableCell className="font-medium">
                       <div>{project.clientName}</div>
                       <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
+                      {followUpPrompt && (
+                        <div className="text-xs text-blue-600 mt-1">{followUpPrompt}</div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
