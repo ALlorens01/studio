@@ -100,6 +100,14 @@ const priorityStyles: { [key in Priority]: string } = {
   'Low': 'border-green-500 text-green-500',
 };
 
+const motivationalPhrases = [
+  "¡La clave está en el seguimiento! Mantén el impulso.",
+  "Un pequeño empujón ahora puede cerrar el trato. ¡Adelante!",
+  "El interés del cliente tiene fecha de caducidad. ¡Es hora de actuar!",
+  "No dejes que se enfríe. Un simple 'hola' puede hacer la diferencia.",
+  "Cada día cuenta. ¿Cuál es tu próximo paso con este proyecto?",
+];
+
 export default function ProjectDashboard() {
   const [projects, setProjects] = useState<Project[]>(initialProjects);
   const [users, setUsers] = useState<User[]>(initialUsers);
@@ -312,9 +320,11 @@ export default function ProjectDashboard() {
   const getFollowUpPrompt = (project: Project) => {
     if (!now) return null;
     if (['Approved', 'Rejected', 'Closed'].includes(project.status)) return null;
-
+  
     if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
-      return 'Follow-up suggested to keep momentum.';
+      // Use a deterministic way to pick a phrase to avoid hydration mismatches
+      const phraseIndex = project.id.length % motivationalPhrases.length;
+      return motivationalPhrases[phraseIndex];
     }
     return null;
   };
@@ -496,7 +506,7 @@ export default function ProjectDashboard() {
                       <div>{project.clientName}</div>
                       <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
                       {followUpPrompt && (
-                        <div className="text-xs text-blue-600 mt-1">{followUpPrompt}</div>
+                        <div className="text-xs text-blue-600 mt-1 italic">{followUpPrompt}</div>
                       )}
                     </TableCell>
                     <TableCell>
