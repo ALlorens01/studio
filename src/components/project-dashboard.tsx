@@ -43,6 +43,7 @@ import {
   Users,
   FileUp,
   Gavel,
+  Lightbulb,
 } from 'lucide-react';
 import {
   format,
@@ -323,15 +324,15 @@ export default function ProjectDashboard() {
     return false;
   };
   
-  const getFollowUpPrompt = (project: Project) => {
+  const needsFollowUpReminder = (project: Project) => {
     if (
       now &&
       !['Approved', 'Rejected', 'Closed'].includes(project.status) &&
       differenceInHours(now, parseISO(project.lastInteractionDate)) > 24
     ) {
-      return `El estado no ha sido actualizado en más de 24 horas. Realice un seguimiento para asegurar la continuidad.`;
+      return true;
     }
-    return null;
+    return false;
   };
 
   if (!now) {
@@ -452,7 +453,7 @@ export default function ProjectDashboard() {
             <TableBody>
               {filteredProjects.map((project) => {
                 const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24;
-                const followUpPrompt = getFollowUpPrompt(project);
+                const showFollowUpReminder = needsFollowUpReminder(project);
                 
                 const isStatusChangeDisabled = (newStatus: Status) => {
                   const isAdvancingToSentOrBeyond = [
@@ -464,13 +465,15 @@ export default function ProjectDashboard() {
                     'Closed',
                   ].includes(newStatus);
                   
-                  if (newStatus === 'Quote in Progress') {
+                  if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
                     return false;
                   }
 
                   if (isAdvancingToSentOrBeyond) {
                     if (!project.quoteUploaded || !project.quoteApproved) return true;
                   }
+                  
+                  if (newStatus === 'Quote in Progress') return true;
 
                   return false;
                 };
@@ -490,11 +493,11 @@ export default function ProjectDashboard() {
                     <TableCell className="font-medium">
                       <div>{project.clientName}</div>
                       <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
-                      {followUpPrompt && (
-                        <div className="text-xs text-blue-600 mt-1 flex items-center gap-1">
-                          <Bell className="h-3 w-3" />
-                          {followUpPrompt}
-                        </div>
+                      {showFollowUpReminder && (
+                        <Button variant="link" size="sm" className="text-blue-600 h-auto p-0 mt-1" onClick={() => handleNeedsAttentionClick(project)}>
+                          <Lightbulb className="mr-1 h-3 w-3" />
+                          Obtener sugerencia de IA
+                        </Button>
                       )}
                     </TableCell>
                     <TableCell>
