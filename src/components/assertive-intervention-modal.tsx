@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { AlertCircle } from 'lucide-react';
 import type { Project } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
+import { addNotification } from '@/lib/notifications';
 
 type AssertiveInterventionModalProps = {
   open: boolean;
@@ -27,10 +28,21 @@ export default function AssertiveInterventionModal({
   const { toast } = useToast();
 
   const handleRequestSync = () => {
-    toast({
-      title: 'Sincronización con Gerente Solicitada',
-      description: `Se ha solicitado una sincronización de 5 minutos con su gerente para el proyecto: ${project?.clientName}.`,
-    });
+    if(project) {
+        addNotification({
+            id: `sync-${Date.now()}`,
+            type: 'sync_request',
+            message: `Se ha solicitado una sincronización de 5 minutos con su gerente para el proyecto: ${project.clientName}.`,
+            projectId: project.id,
+            requestor: project.assignedTo,
+            date: new Date().toISOString(),
+            read: false,
+        });
+        toast({
+            title: 'Sincronización con Gerente Solicitada',
+            description: `Se ha notificado a su gerente para el proyecto: ${project.clientName}.`,
+        });
+    }
     onOpenChange(false);
   };
   
@@ -57,7 +69,7 @@ export default function AssertiveInterventionModal({
           <p className="font-semibold">
             ¿Cuál es el obstáculo preciso que impide que se envíe esta cotización?
           </p>
-          <p className="font-semibold">
+          <p>
             ¿Cómo se puede proporcionar asistencia inmediata del equipo o de la gerencia?
           </p>
         </div>

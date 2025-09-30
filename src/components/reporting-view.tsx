@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Card,
   CardContent,
@@ -18,8 +18,12 @@ import {
 } from '@/components/ui/table';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { projects as initialProjects, users as initialUsers } from '@/lib/data';
-import type { Project, User } from '@/lib/types';
-import { isThisMonth, parseISO } from 'date-fns';
+import type { Project, User, AppNotification } from '@/lib/types';
+import { isThisMonth, parseISO, formatDistanceToNow } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
+import { Button } from '@/components/ui/button';
+import { Bell } from 'lucide-react';
 
 type SalesReport = {
   user: User;
@@ -30,6 +34,12 @@ type SalesReport = {
 export default function ReportingView() {
   const [projects] = useState<Project[]>(initialProjects);
   const [users] = useState<User[]>(initialUsers);
+  const [notifications, setNotifications] = useState<AppNotification[]>(notificationsStore.get());
+
+  useEffect(() => {
+    const sub = notificationsStore.subscribe(setNotifications);
+    return () => sub.unsubscribe();
+  }, []);
 
   const salesReport = useMemo((): SalesReport[] => {
     return users.map(user => {
@@ -50,42 +60,74 @@ export default function ReportingView() {
     });
   }, [projects, users]);
 
+  const unreadNotifications = notifications.filter(n => !n.read && n.type === 'sync_request');
+
+  const handleMarkAsRead = (id: string) => {
+    markNotificationAsRead(id);
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="font-headline text-3xl">Vista de Informes del Gerente</CardTitle>
-        <CardDescription>
-          Métricas clave de rendimiento para cada vendedor.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Vendedor</TableHead>
-              <TableHead>Total de Cotizaciones Enviadas (Este Mes)</TableHead>
-              <TableHead>Tasa de Cierre (Ganadas/Total Cerradas)</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {salesReport.map(({ user, totalQuotes, closingRatio }) => (
-              <TableRow key={user.id}>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage src={user.avatarUrl} alt={user.name} />
-                      <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
-                    </Avatar>
-                    <span className="font-medium">{user.name}</span>
+    <div className="space-y-8">
+      {unreadNotifications.length > 0 && (
+          <Card>
+              <CardHeader>
+                  <CardTitle className="font-headline text-2xl flex items-center gap-2"><Bell className="text-primary"/> Notificaciones</CardTitle>
+                  <CardDescription>Solicitudes de sincronización de su equipo.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                  <div className="space-y-4">
+                      {unreadNotifications.map(notification => (
+                          <div key={notification.id} className="flex items-center justify-between p-3 bg-secondary rounded-lg">
+                              <div>
+                                  <p className="font-semibold">{notification.message}</p>
+                                  <p className="text-sm text-muted-foreground">
+                                      Solicitado por {notification.requestor.name} - {formatDistanceToNow(parseISO(notification.date), { addSuffix: true, locale: es })}
+                                  </p>
+                              </div>
+                              <Button onClick={() => handleMarkAsRead(notification.id)}>Marcar como leído</Button>
+                          </div>
+                      ))}
                   </div>
-                </TableCell>
-                <TableCell>{totalQuotes}</TableCell>
-                <TableCell>{closingRatio}%</TableCell>
+              </CardContent>
+          </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-headline text-3xl">Vista de Informes del Gerente</CardTitle>
+          <CardDescription>
+            Métricas clave de rendimiento para cada vendedor.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Vendedor</TableHead>
+                <TableHead>Total de Cotizaciones Enviadas (Este Mes)</TableHead>
+                <TableHead>Tasa de Cierre (Ganadas/Total Cerradas)</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+            </TableHeader>
+            <TableBody>
+              {salesReport.map(({ user, totalQuotes, closingRatio }) => (
+                <TableRow key={user.id}>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-8 w-8">
+                        <AvatarImage src={user.avatarUrl} alt={user.name} />
+                        <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                      </Avatar>
+                      <span className="font-medium">{user.name}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell>{totalQuotes}</TableCell>
+                  <TableCell>{closingRatio}%</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

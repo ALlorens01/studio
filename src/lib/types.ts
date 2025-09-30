@@ -35,3 +35,13 @@ export type Project = {
   quoteSentDate?: string; // ISO 8601 date string
   clientProfile: string;
 };
+
+export type AppNotification = {
+    id: string;
+    type: 'sync_request' | 'deadline_missed';
+    message: string;
+    projectId: string;
+    requestor: User;
+    date: string; // ISO 8601 date string
+    read: boolean;
+}
