@@ -181,7 +181,7 @@ export default function ProjectDashboard() {
       'Closed',
     ].includes(newStatus);
 
-    if (newStatus === 'Quote in Progress') {
+    if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
       // Allow moving to 'In Progress' without any checks
     } else if (isAdvancingToSentOrBeyond) {
       if (!project.quoteUploaded) {
@@ -456,6 +456,10 @@ export default function ProjectDashboard() {
                 const showFollowUpReminder = needsFollowUpReminder(project);
                 
                 const isStatusChangeDisabled = (newStatus: Status) => {
+                  if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
+                    return false;
+                  }
+
                   const isAdvancingToSentOrBeyond = [
                     'Quote Sent',
                     'Follow-up in Progress',
@@ -464,17 +468,11 @@ export default function ProjectDashboard() {
                     'On Hold',
                     'Closed',
                   ].includes(newStatus);
-                  
-                  if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
-                    return false;
-                  }
 
-                  if (isAdvancingToSentOrBeyond) {
-                    if (!project.quoteUploaded || !project.quoteApproved) return true;
+                  if (isAdvancingToSentOrBeyond && (!project.quoteUploaded || !project.quoteApproved)) {
+                    return true;
                   }
                   
-                  if (newStatus === 'Quote in Progress') return true;
-
                   return false;
                 };
                 
@@ -494,10 +492,13 @@ export default function ProjectDashboard() {
                       <div>{project.clientName}</div>
                       <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
                       {showFollowUpReminder && (
-                        <Button variant="link" size="sm" className="text-blue-600 h-auto p-0 mt-1" onClick={() => handleNeedsAttentionClick(project)}>
-                          <Lightbulb className="mr-1 h-3 w-3" />
-                          Obtener sugerencia de IA
-                        </Button>
+                        <button
+                          className="flex items-center text-blue-600 hover:underline mt-1 text-sm"
+                          onClick={() => handleNeedsAttentionClick(project)}
+                        >
+                          <Lightbulb className="mr-1 h-4 w-4" />
+                          <span>Obtener sugerencia de IA</span>
+                        </button>
                       )}
                     </TableCell>
                     <TableCell>
