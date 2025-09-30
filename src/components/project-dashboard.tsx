@@ -52,6 +52,7 @@ import {
   formatDistanceToNow,
   isAfter,
 } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 
 import { projects as initialProjects, users as initialUsers } from '@/lib/data';
@@ -65,21 +66,38 @@ import ManageEmployeesDialog from './manage-employees-dialog';
 import ReviewQuoteModal from './review-quote-modal';
 import ReassignProjectsDialog from './reassign-projects-dialog';
 
+const statusTranslations: { [key in Status]: string } = {
+  'Quote Pending': 'Cotización Pendiente',
+  'Quote in Progress': 'Cotización en Progreso',
+  'Quote Sent': 'Cotización Enviada',
+  'Follow-up in Progress': 'Seguimiento en Progreso',
+  'Approved': 'Aprobado',
+  'Rejected': 'Rechazado',
+  'On Hold': 'En Espera',
+  'Closed': 'Cerrado',
+};
+
+const priorityTranslations: { [key in Priority]: string } = {
+  High: 'Alta',
+  Medium: 'Media',
+  Low: 'Baja',
+};
+
 const statusStyles: { [key in Status]: string } = {
   'Quote Pending': 'bg-gray-200 text-gray-800',
   'Quote in Progress': 'bg-blue-200 text-blue-800',
   'Quote Sent': 'bg-indigo-200 text-indigo-800',
   'Follow-up in Progress': 'bg-purple-200 text-purple-800',
-  Approved: 'bg-green-200 text-green-800',
-  Rejected: 'bg-red-200 text-red-800',
+  'Approved': 'bg-green-200 text-green-800',
+  'Rejected': 'bg-red-200 text-red-800',
   'On Hold': 'bg-yellow-200 text-yellow-800',
-  Closed: 'bg-gray-500 text-white',
+  'Closed': 'bg-gray-500 text-white',
 };
 
 const priorityStyles: { [key in Priority]: string } = {
-  High: 'border-red-500 text-red-500',
-  Medium: 'border-yellow-500 text-yellow-500',
-  Low: 'border-green-500 text-green-500',
+  'High': 'border-red-500 text-red-500',
+  'Medium': 'border-yellow-500 text-yellow-500',
+  'Low': 'border-green-500 text-green-500',
 };
 
 export default function ProjectDashboard() {
@@ -155,16 +173,16 @@ export default function ProjectDashboard() {
      if (!project.quoteUploaded) {
       toast({
         variant: 'destructive',
-        title: 'Action Restricted',
-        description: 'A quote document must be uploaded before changing the status.',
+        title: 'Acción Restringida',
+        description: 'Se debe cargar un documento de cotización antes de cambiar el estado.',
       });
       return;
     }
     if (!project.quoteApproved) {
       toast({
         variant: 'destructive',
-        title: 'Action Restricted',
-        description: 'The quote must be approved by a manager before changing the status.',
+        title: 'Acción Restringida',
+        description: 'La cotización debe ser aprobada por un gerente antes de cambiar el estado.',
       });
       return;
     }
@@ -172,8 +190,8 @@ export default function ProjectDashboard() {
     const quoteSentDate = newStatus === 'Quote Sent' ? new Date().toISOString() : project.quoteSentDate;
     handleUpdateProject({ ...project, status: newStatus, quoteSentDate, lastInteractionDate: new Date().toISOString() });
     toast({
-      title: 'Status Updated',
-      description: `${project.clientName}'s status changed to ${newStatus}.`,
+      title: 'Estado Actualizado',
+      description: `El estado de ${project.clientName} cambió a ${statusTranslations[newStatus]}.`,
     });
   };
 
@@ -181,24 +199,24 @@ export default function ProjectDashboard() {
     const projectWithId = { ...newProject, id: `proj-${Date.now()}` };
     setProjects((prev) => [projectWithId, ...prev]);
     toast({
-      title: 'Project Added',
-      description: `${newProject.clientName} has been added successfully.`,
+      title: 'Proyecto Añadido',
+      description: `${newProject.clientName} ha sido añadido exitosamente.`,
     });
   };
 
   const handleDeleteProject = (projectId: string) => {
     setProjects((prev) => prev.filter((p) => p.id !== projectId));
      toast({
-      title: 'Project Deleted',
-      description: `The project has been successfully deleted.`,
+      title: 'Proyecto Eliminado',
+      description: `El proyecto ha sido eliminado exitosamente.`,
     });
   }
 
   const handleSimulateUpload = (project: Project) => {
     handleUpdateProject({ ...project, quoteUploaded: true, quoteFileName: 'quote.pdf' });
     toast({
-      title: 'Quote Uploaded',
-      description: `A mock quote has been attached to ${project.clientName}.`,
+      title: 'Cotización Cargada',
+      description: `Se ha adjuntado una cotización de prueba a ${project.clientName}.`,
     });
   };
   
@@ -220,8 +238,8 @@ export default function ProjectDashboard() {
   const handleApproveQuote = (projectId: string) => {
     setProjects(prev => prev.map(p => p.id === projectId ? {...p, quoteApproved: true} : p));
     toast({
-      title: 'Quote Approved',
-      description: 'The quote has been approved and the status can now be updated.'
+      title: 'Cotización Aprobada',
+      description: 'La cotización ha sido aprobada y el estado ahora puede ser actualizado.'
     });
     setReviewQuoteModalOpen(false);
   }
@@ -234,8 +252,8 @@ export default function ProjectDashboard() {
     };
     setUsers(prev => [...prev, newUser]);
     toast({
-      title: 'Employee Added',
-      description: `${name} has been added to the team.`,
+      title: 'Empleado Añadido',
+      description: `${name} ha sido añadido al equipo.`,
     });
   };
   
@@ -251,8 +269,8 @@ export default function ProjectDashboard() {
     } else {
       setUsers(prev => prev.filter(u => u.id !== userId));
       toast({
-          title: 'Employee Deleted',
-          description: `${user.name} has been removed from the team.`,
+          title: 'Empleado Eliminado',
+          description: `${user.name} ha sido eliminado del equipo.`,
       });
     }
   };
@@ -272,8 +290,8 @@ export default function ProjectDashboard() {
     setUserToDelete(null);
 
     toast({
-      title: 'Projects Reassigned & Employee Deleted',
-      description: `Projects from ${fromUser?.name} have been reassigned to ${toUser.name}, and the employee has been removed.`,
+      title: 'Proyectos Reasignados y Empleado Eliminado',
+      description: `Los proyectos de ${fromUser?.name} han sido reasignados a ${toUser.name}, y el empleado ha sido eliminado.`,
     });
   };
 
@@ -300,7 +318,7 @@ export default function ProjectDashboard() {
       project.status !== 'Follow-up in Progress' &&
       project.status !== 'Closed'
     ) {
-      return 'Client Contact Check: The client has not updated the status. Contact the client now to ensure continuity of the sales process. I suggest you schedule a follow-up call immediately.';
+      return 'Verificación de Contacto con el Cliente: El cliente no ha actualizado el estado. Contacte al cliente ahora para asegurar la continuidad del proceso de venta. Sugiero que programe una llamada de seguimiento inmediatamente.';
     }
     return null;
   };
@@ -317,15 +335,15 @@ export default function ProjectDashboard() {
             <CardHeader>
               <CardTitle className="text-red-700 flex items-center gap-2">
                 <AlertCircle className="h-6 w-6" />
-                URGENT ACTION: Unsent Quotes > 24 Hours
+                ACCIÓN URGENTE: Cotizaciones no enviadas > 24 Horas
               </CardTitle>
               <CardDescription className="text-red-600">
-                The following projects have quotes that have not been sent for over 24 hours.
+                Los siguientes proyectos tienen cotizaciones que no han sido enviadas en más de 24 horas.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <ul className="list-disc pl-5 text-sm text-red-700">
-                {overdueQuoteProjects.map(p => <li key={p.id}>{p.clientName} (Assigned to: {p.assignedTo.name})</li>)}
+                {overdueQuoteProjects.map(p => <li key={p.id}>{p.clientName} (Asignado a: {p.assignedTo.name})</li>)}
               </ul>
             </CardContent>
           </Card>
@@ -336,15 +354,15 @@ export default function ProjectDashboard() {
             <CardHeader>
               <CardTitle className="text-orange-700 flex items-center gap-2">
                 <AlertTriangle className="h-6 w-6" />
-                Persistent Alert: Missed Deadlines
+                Alerta Persistente: Plazos Incumplidos
               </CardTitle>
               <CardDescription className="text-orange-600">
-                The deadlines for these projects have passed. Update their status immediately.
+                Las fechas límite para estos proyectos han pasado. Actualice su estado inmediatamente.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <ul className="list-disc pl-5 text-sm text-orange-700">
-                {missedDeadlineProjects.map(p => <li key={p.id}>{p.clientName} - Deadline: {format(parseISO(p.deadline), 'MMM d, yyyy')}</li>)}
+                {missedDeadlineProjects.map(p => <li key={p.id}>{p.clientName} - Fecha límite: {format(parseISO(p.deadline), 'd MMM, yyyy', { locale: es })}</li>)}
               </ul>
             </CardContent>
           </Card>
@@ -355,9 +373,9 @@ export default function ProjectDashboard() {
         <CardHeader>
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div>
-              <CardTitle className="font-headline text-3xl">Collaboration View</CardTitle>
+              <CardTitle className="font-headline text-3xl">Vista de Colaboración</CardTitle>
               <CardDescription>
-                An overview of all ongoing sales projects.
+                Un resumen de todos los proyectos de ventas en curso.
               </CardDescription>
             </div>
             <div className="flex flex-col md:flex-row items-start md:items-center gap-2 w-full md:w-auto">
@@ -365,7 +383,7 @@ export default function ProjectDashboard() {
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   type="search"
-                  placeholder="Filter by client, person, priority..."
+                  placeholder="Filtrar por cliente, persona, prioridad..."
                   className="pl-8"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -373,10 +391,10 @@ export default function ProjectDashboard() {
               </div>
               <Select value={filterAssignee} onValueChange={setFilterAssignee}>
                 <SelectTrigger className="w-full md:w-[180px]">
-                  <SelectValue placeholder="Filter by person" />
+                  <SelectValue placeholder="Filtrar por persona" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Salespeople</SelectItem>
+                  <SelectItem value="all">Todos los vendedores</SelectItem>
                   {users.map((user) => (
                     <SelectItem key={user.id} value={user.id}>
                       {user.name}
@@ -386,22 +404,22 @@ export default function ProjectDashboard() {
               </Select>
               <Select value={filterPriority} onValueChange={(value) => setFilterPriority(value as Priority | 'all')}>
                 <SelectTrigger className="w-full md:w-[180px]">
-                  <SelectValue placeholder="Filter by priority" />
+                  <SelectValue placeholder="Filtrar por prioridad" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Priorities</SelectItem>
-                  <SelectItem value="High">High</SelectItem>
-                  <SelectItem value="Medium">Medium</SelectItem>
-                  <SelectItem value="Low">Low</SelectItem>
+                  <SelectItem value="all">Todas las prioridades</SelectItem>
+                  <SelectItem value="High">Alta</SelectItem>
+                  <SelectItem value="Medium">Media</SelectItem>
+                  <SelectItem value="Low">Baja</SelectItem>
                 </SelectContent>
               </Select>
                <Button onClick={() => setManageEmployeesOpen(true)} variant="outline">
                 <Users className="mr-2 h-4 w-4" />
-                Manage Employees
+                Gestionar Empleados
               </Button>
                <Button onClick={() => setAddDialogOpen(true)} className="w-full md:w-auto">
                 <PlusCircle className="mr-2 h-4 w-4" />
-                Add Project
+                Añadir Proyecto
               </Button>
             </div>
           </div>
@@ -410,14 +428,14 @@ export default function ProjectDashboard() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Client / Quote Title</TableHead>
-                <TableHead>Assigned To</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Value</TableHead>
-                <TableHead>Priority</TableHead>
-                <TableHead>Deadline</TableHead>
-                <TableHead>Last Interaction</TableHead>
-                <TableHead>Actions</TableHead>
+                <TableHead>Cliente / Título de Cotización</TableHead>
+                <TableHead>Asignado a</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead>Valor</TableHead>
+                <TableHead>Prioridad</TableHead>
+                <TableHead>Fecha Límite</TableHead>
+                <TableHead>Última Interacción</TableHead>
+                <TableHead>Acciones</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -455,7 +473,7 @@ export default function ProjectDashboard() {
                       >
                           <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent disabled:opacity-50 disabled:cursor-not-allowed">
                               <SelectValue>
-                                  <Badge className={`${statusStyles[project.status]} hover:${statusStyles[project.status]}`}>{project.status}</Badge>
+                                  <Badge className={`${statusStyles[project.status]} hover:${statusStyles[project.status]}`}>{statusTranslations[project.status]}</Badge>
                               </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
@@ -464,14 +482,14 @@ export default function ProjectDashboard() {
                                     key={status} 
                                     value={status}
                                   >
-                                      <Badge className={`${statusStyles[status as Status]} hover:${statusStyles[status as Status]}`}>{status}</Badge>
+                                      <Badge className={`${statusStyles[status as Status]} hover:${statusStyles[status as Status]}`}>{statusTranslations[status as Status]}</Badge>
                                   </SelectItem>
                               ))}
                           </SelectContent>
                       </Select>
                       {!canChangeStatus && (
                           <div className="text-xs text-muted-foreground mt-1">
-                            {!project.quoteUploaded ? 'Upload quote to proceed.' : 'Awaiting manager approval.'}
+                            {!project.quoteUploaded ? 'Cargue la cotización para continuar.' : 'Esperando aprobación del gerente.'}
                           </div>
                         )}
                     </TableCell>
@@ -481,46 +499,46 @@ export default function ProjectDashboard() {
                       </div>
                     </TableCell>
                      <TableCell>
-                      <Badge variant="outline" className={cn(priorityStyles[project.priority])}>{project.priority}</Badge>
+                      <Badge variant="outline" className={cn(priorityStyles[project.priority])}>{priorityTranslations[project.priority]}</Badge>
                     </TableCell>
-                    <TableCell>{format(parseISO(project.deadline), 'MMM d, yyyy')}</TableCell>
+                    <TableCell>{format(parseISO(project.deadline), 'd MMM, yyyy', { locale: es })}</TableCell>
                      <TableCell>
-                      {formatDistanceToNow(parseISO(project.lastInteractionDate), { addSuffix: true })}
+                      {formatDistanceToNow(parseISO(project.lastInteractionDate), { addSuffix: true, locale: es })}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         {project.quoteUploaded && !project.quoteApproved && (
                            <Button variant="ghost" size="icon" onClick={() => handleReviewQuoteClick(project)}>
                              <Gavel className="h-5 w-5 text-blue-600" />
-                             <span className="sr-only">Review Quote</span>
+                             <span className="sr-only">Revisar Cotización</span>
                            </Button>
                         )}
                         {isOverdue && (
                           <Button variant="ghost" size="icon" onClick={() => handleInterventionClick(project)}>
                             <AlertCircle className="h-5 w-5 text-red-600 animate-pulse" />
-                            <span className="sr-only">CRITICAL: Quote Overdue</span>
+                            <span className="sr-only">CRÍTICO: Cotización Atrasada</span>
                           </Button>
                         )}
                         {getNeedsAttention(project) && !isOverdue && (
                           <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)}>
                             <AlertTriangle className="h-5 w-5 text-yellow-600 animate-pulse" />
-                            <span className="sr-only">Needs Attention</span>
+                            <span className="sr-only">Necesita Atención</span>
                           </Button>
                         )}
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" className="h-8 w-8 p-0">
-                              <span className="sr-only">Open menu</span>
+                              <span className="sr-only">Abrir menú</span>
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => handleSimulateUpload(project)}>
                               <FileUp className="mr-2 h-4 w-4" />
-                              Upload Quote
+                              Cargar Cotización
                             </DropdownMenuItem>
                             <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteProject(project.id)}>
-                              Delete Project
+                              Eliminar Proyecto
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>

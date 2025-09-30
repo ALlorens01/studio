@@ -38,14 +38,15 @@ import { Calendar } from '@/components/ui/calendar';
 import { CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, formatISO } from 'date-fns';
+import { es } from 'date-fns/locale';
 import type { User, Project, Priority } from '@/lib/types';
 
 const formSchema = z.object({
-  clientName: z.string().min(2, { message: 'Client name must be at least 2 characters.' }),
-  quoteTitle: z.string().min(2, { message: 'Quote title must be at least 2 characters.' }),
-  assignedToId: z.string({ required_error: 'Please select a salesperson.' }),
-  deadline: z.date({ required_error: 'A deadline date is required.' }),
-  estimatedValue: z.coerce.number().min(0, { message: 'Estimated value must be a positive number.' }),
+  clientName: z.string().min(2, { message: 'El nombre del cliente debe tener al menos 2 caracteres.' }),
+  quoteTitle: z.string().min(2, { message: 'El título de la cotización debe tener al menos 2 caracteres.' }),
+  assignedToId: z.string({ required_error: 'Por favor, seleccione un vendedor.' }),
+  deadline: z.date({ required_error: 'Se requiere una fecha de entrega.' }),
+  estimatedValue: z.coerce.number().min(0, { message: 'El valor estimado debe ser un número positivo.' }),
   priority: z.enum(['High', 'Medium', 'Low']),
   last3Interactions: z.string().optional(),
   quoteFile: z.any().optional(),
@@ -88,10 +89,10 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
       quoteApproved: false,
       lastInteractionDate: formatISO(now),
       creationDate: formatISO(now),
-      last3Interactions: values.last3Interactions || 'Initial contact.',
+      last3Interactions: values.last3Interactions || 'Contacto inicial.',
       // Mock AI-related fields
-      clientProfile: `Client profile for ${values.clientName}.`,
-      projectDetails: `New project for ${values.clientName} with a quote of $${values.estimatedValue}.`,
+      clientProfile: `Perfil del cliente para ${values.clientName}.`,
+      projectDetails: `Nuevo proyecto para ${values.clientName} con una cotización de $${values.estimatedValue}.`,
     };
 
     onAddProject(newProject);
@@ -103,9 +104,9 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[525px]">
         <DialogHeader>
-          <DialogTitle className="font-headline">Add New Project</DialogTitle>
+          <DialogTitle className="font-headline">Añadir Nuevo Proyecto</DialogTitle>
           <DialogDescription>
-            Fill in the details below to create a new sales project.
+            Rellene los detalles a continuación para crear un nuevo proyecto de ventas.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -116,7 +117,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                 name="clientName"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Client Name</FormLabel>
+                    <FormLabel>Nombre del Cliente</FormLabel>
                     <FormControl>
                       <Input placeholder="Innovate Corp" {...field} />
                     </FormControl>
@@ -129,9 +130,9 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                 name="quoteTitle"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Quote Title</FormLabel>
+                    <FormLabel>Título de la Cotización</FormLabel>
                     <FormControl>
-                      <Input placeholder="Q4 Enterprise Solution" {...field} />
+                      <Input placeholder="Solución Empresarial Q4" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -143,11 +144,11 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               name="assignedToId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Assigned To</FormLabel>
+                  <FormLabel>Asignado a</FormLabel>
                    <Select onValueChange={field.onChange} defaultValue={field.value}>
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select a salesperson" />
+                        <SelectValue placeholder="Seleccione un vendedor" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -166,7 +167,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                 name="estimatedValue"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Estimated Value</FormLabel>
+                    <FormLabel>Valor Estimado</FormLabel>
                     <FormControl>
                       <Input type="number" placeholder="50000" {...field} />
                     </FormControl>
@@ -179,17 +180,17 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                 name="priority"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Priority</FormLabel>
+                    <FormLabel>Prioridad</FormLabel>
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
                         <SelectTrigger>
-                          <SelectValue placeholder="Select priority" />
+                          <SelectValue placeholder="Seleccione prioridad" />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="High">High</SelectItem>
-                        <SelectItem value="Medium">Medium</SelectItem>
-                        <SelectItem value="Low">Low</SelectItem>
+                        <SelectItem value="High">Alta</SelectItem>
+                        <SelectItem value="Medium">Media</SelectItem>
+                        <SelectItem value="Low">Baja</SelectItem>
                       </SelectContent>
                     </Select>
                     <FormMessage />
@@ -202,7 +203,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               name="deadline"
               render={({ field }) => (
                 <FormItem className="flex flex-col">
-                  <FormLabel>Deadline</FormLabel>
+                  <FormLabel>Fecha Límite</FormLabel>
                   <Popover>
                     <PopoverTrigger asChild>
                       <FormControl>
@@ -214,9 +215,9 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                           )}
                         >
                           {field.value ? (
-                            format(field.value, 'PPP')
+                            format(field.value, 'PPP', { locale: es })
                           ) : (
-                            <span>Pick a date</span>
+                            <span>Elige una fecha</span>
                           )}
                           <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                         </Button>
@@ -231,6 +232,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                           date < new Date() || date < new Date('1900-01-01')
                         }
                         initialFocus
+                        locale={es}
                       />
                     </PopoverContent>
                   </Popover>
@@ -243,9 +245,9 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               name="last3Interactions"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Last 3 Interactions</FormLabel>
+                  <FormLabel>Últimas 3 Interacciones</FormLabel>
                   <FormControl>
-                    <Textarea placeholder="e.g., 'Called 10/10, left VM'" {...field} />
+                    <Textarea placeholder="Ej: 'Llamada 10/10, se dejó VM'" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -256,7 +258,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               name="quoteFile"
               render={({ field }) => (
                   <FormItem>
-                  <FormLabel>Attach Quote (PDF)</FormLabel>
+                  <FormLabel>Adjuntar Cotización (PDF)</FormLabel>
                   <FormControl>
                       <Input type="file" accept=".pdf" onChange={(e) => field.onChange(e.target.files)} />
                   </FormControl>
@@ -265,7 +267,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               )}
             />
             <DialogFooter>
-              <Button type="submit">Create Project</Button>
+              <Button type="submit">Crear Proyecto</Button>
             </DialogFooter>
           </form>
         </Form>

@@ -32,7 +32,7 @@ export default function AiSuggestionModal({ open, onOpenChange, project }: AiSug
     if (!project) return null;
     return {
       clientProfile: project.clientProfile,
-      interactionHistory: project.last3Interactions,
+      last3Interactions: project.last3Interactions,
       projectDetails: project.projectDetails,
       daysSinceLastInteraction: differenceInDays(new Date(), parseISO(project.lastInteractionDate)),
     };
@@ -50,11 +50,11 @@ export default function AiSuggestionModal({ open, onOpenChange, project }: AiSug
           setSuggestion(result);
         } catch (e) {
           console.error(e);
-          setError('Failed to get AI suggestions. Please try again later.');
+          setError('No se pudieron obtener sugerencias de la IA. Por favor, inténtelo de nuevo más tarde.');
            toast({
             variant: 'destructive',
-            title: 'AI Error',
-            description: 'Could not fetch AI-powered suggestions at this time.',
+            title: 'Error de IA',
+            description: 'No se pudieron obtener sugerencias de la IA en este momento.',
           });
         } finally {
           setIsLoading(false);
@@ -85,7 +85,7 @@ export default function AiSuggestionModal({ open, onOpenChange, project }: AiSug
     return (
       <div className="space-y-6 text-sm">
         <div>
-            <h3 className="font-semibold text-base mb-2 flex items-center gap-2"><Lightbulb className="h-5 w-5 text-primary" /> Suggested Actions</h3>
+            <h3 className="font-semibold text-base mb-2 flex items-center gap-2"><Lightbulb className="h-5 w-5 text-primary" /> Acciones Sugeridas</h3>
             <ul className="list-disc list-inside space-y-2 pl-2">
                 {suggestion.suggestedActions.map((action, index) => (
                     <li key={index}>{action}</li>
@@ -93,7 +93,7 @@ export default function AiSuggestionModal({ open, onOpenChange, project }: AiSug
             </ul>
         </div>
         <div>
-            <h3 className="font-semibold text-base mb-2 flex items-center gap-2"><Bot className="h-5 w-5 text-primary"/> Reasoning</h3>
+            <h3 className="font-semibold text-base mb-2 flex items-center gap-2"><Bot className="h-5 w-5 text-primary"/> Razonamiento</h3>
             <p className="text-muted-foreground leading-relaxed">{suggestion.reasoning}</p>
         </div>
       </div>
@@ -112,10 +112,10 @@ export default function AiSuggestionModal({ open, onOpenChange, project }: AiSug
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-headline text-2xl">
-            AI Follow-Up Assistant
+            Asistente de Seguimiento con IA
           </DialogTitle>
           <DialogDescription>
-            Intelligent suggestions for your project with{' '}
+            Sugerencias inteligentes para su proyecto con{' '}
             <span className="font-semibold text-primary">{project?.clientName}</span>.
           </DialogDescription>
         </DialogHeader>

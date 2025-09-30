@@ -28,8 +28,8 @@ export default function AssertiveInterventionModal({
 
   const handleRequestSync = () => {
     toast({
-      title: 'Manager Sync Requested',
-      description: `A 5-minute sync has been requested with your manager for project: ${project?.clientName}.`,
+      title: 'Sincronización con Gerente Solicitada',
+      description: `Se ha solicitado una sincronización de 5 minutos con su gerente para el proyecto: ${project?.clientName}.`,
     });
     onOpenChange(false);
   };
@@ -47,26 +47,26 @@ export default function AssertiveInterventionModal({
         <DialogHeader>
           <DialogTitle className="font-headline text-2xl text-red-800 flex items-center gap-2">
             <AlertCircle className="h-6 w-6" />
-            CRITICAL: Quote Submission Overdue
+            CRÍTICO: Envío de Cotización Atrasado
           </DialogTitle>
           <DialogDescription className="text-red-700">
-            For project: <span className="font-semibold">{project?.clientName}</span>
+            Para el proyecto: <span className="font-semibold">{project?.clientName}</span>
           </DialogDescription>
         </DialogHeader>
         <div className="py-4 space-y-4">
           <p className="text-red-900 font-semibold">
-            What is the precise obstacle preventing this quote from being sent?
+            ¿Cuál es el obstáculo preciso que impide que se envíe esta cotización?
           </p>
           <p className="text-red-900 font-semibold">
-            How can immediate team or managerial assistance be provided?
+            ¿Cómo se puede proporcionar asistencia inmediata del equipo o de la gerencia?
           </p>
         </div>
         <DialogFooter className="sm:justify-start">
           <Button onClick={handleRequestSync} variant="destructive">
-            Request a 5-minute manager sync
+            Solicitar una sincronización de 5 minutos con el gerente
           </Button>
           <Button onClick={() => onOpenChange(false)} variant="outline">
-            I will action this now
+            Me encargaré de esto ahora
           </Button>
         </DialogFooter>
       </DialogContent>

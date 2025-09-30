@@ -45,8 +45,8 @@ export default function ReassignProjectsDialog({
     if (!reassignTo) {
       toast({
         variant: 'destructive',
-        title: 'No Salesperson Selected',
-        description: 'Please select a salesperson to reassign the projects to.',
+        title: 'Ningún Vendedor Seleccionado',
+        description: 'Por favor, seleccione un vendedor para reasignar los proyectos.',
       });
       return;
     }
@@ -59,22 +59,22 @@ export default function ReassignProjectsDialog({
         <DialogHeader>
           <DialogTitle className="font-headline text-2xl flex items-center gap-2">
             <AlertCircle className="h-6 w-6 text-orange-500" />
-            Reassign Projects
+            Reasignar Proyectos
           </DialogTitle>
           <DialogDescription>
-            {userToDelete.name} has {projectsToReassign.length} assigned project(s). Please reassign them before deleting this employee.
+            {userToDelete.name} tiene {projectsToReassign.length} proyecto(s) asignado(s). Por favor, reasígnelos antes de eliminar a este empleado.
           </DialogDescription>
         </DialogHeader>
         <div className="py-4 space-y-4">
           <div>
-            <h3 className="text-sm font-medium mb-2">Projects to Reassign:</h3>
+            <h3 className="text-sm font-medium mb-2">Proyectos a reasignar:</h3>
             <ul className="text-sm text-muted-foreground list-disc list-inside max-h-40 overflow-y-auto">
               {projectsToReassign.map(p => <li key={p.id}>{p.clientName} - {p.quoteTitle}</li>)}
             </ul>
           </div>
           <Select onValueChange={setReassignTo} value={reassignTo}>
             <SelectTrigger>
-              <SelectValue placeholder="Reassign to..." />
+              <SelectValue placeholder="Reasignar a..." />
             </SelectTrigger>
             <SelectContent>
               {users.map(user => (
@@ -85,10 +85,10 @@ export default function ReassignProjectsDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            Cancelar
           </Button>
           <Button onClick={handleReassign} disabled={!reassignTo}>
-            Reassign and Delete Employee
+            Reasignar y Eliminar Empleado
           </Button>
         </DialogFooter>
       </DialogContent>

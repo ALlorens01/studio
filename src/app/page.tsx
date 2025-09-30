@@ -10,8 +10,8 @@ export default function Home() {
       <main className="flex flex-1 flex-col gap-4 p-4 md:gap-8 md:p-8">
         <Tabs defaultValue="dashboard">
           <TabsList className="grid w-full grid-cols-2 md:w-[400px]">
-            <TabsTrigger value="dashboard">Project Dashboard</TabsTrigger>
-            <TabsTrigger value="reporting">Reporting View</TabsTrigger>
+            <TabsTrigger value="dashboard">Panel de Proyectos</TabsTrigger>
+            <TabsTrigger value="reporting">Vista de Informes</TabsTrigger>
           </TabsList>
           <TabsContent value="dashboard">
             <ProjectDashboard />

@@ -53,18 +53,18 @@ export default function ReportingView() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="font-headline text-3xl">Manager Reporting View</CardTitle>
+        <CardTitle className="font-headline text-3xl">Vista de Informes del Gerente</CardTitle>
         <CardDescription>
-          Key performance metrics for each salesperson.
+          Métricas clave de rendimiento para cada vendedor.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Salesperson</TableHead>
-              <TableHead>Total Quotes Submitted (This Month)</TableHead>
-              <TableHead>Closing Ratio (Won/Total Closed)</TableHead>
+              <TableHead>Vendedor</TableHead>
+              <TableHead>Total de Cotizaciones Enviadas (Este Mes)</TableHead>
+              <TableHead>Tasa de Cierre (Ganadas/Total Cerradas)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

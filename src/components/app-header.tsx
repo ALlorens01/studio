@@ -10,7 +10,7 @@ export default function AppHeader() {
         prefetch={false}
       >
         <BotMessageSquare className="h-8 w-8 text-primary" />
-        <h1 className="font-headline text-xl">Sales Management Assistant</h1>
+        <h1 className="font-headline text-xl">Asistente de Gestión de Ventas</h1>
       </Link>
     </header>
   );

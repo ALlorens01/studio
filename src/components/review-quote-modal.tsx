@@ -46,22 +46,22 @@ export default function ReviewQuoteModal({
           // In a real app, you would fetch the file content from storage.
           // Here, we'll use the project details as mock content.
           const mockQuoteContent = `
-            Quote for: ${project.clientName}
-            Title: ${project.quoteTitle}
-            Estimated Value: $${project.estimatedValue.toLocaleString()}
-            Details: ${project.projectDetails}
-            Interactions: ${project.last3Interactions}
+            Cotización para: ${project.clientName}
+            Título: ${project.quoteTitle}
+            Valor Estimado: $${project.estimatedValue.toLocaleString()}
+            Detalles: ${project.projectDetails}
+            Interacciones: ${project.last3Interactions}
           `;
 
           const result = await generateQuoteSummary({ quoteContent: mockQuoteContent });
           setSummary(result);
         } catch (e) {
           console.error(e);
-          setError('Failed to generate quote summary. Please try again.');
+          setError('No se pudo generar el resumen de la cotización. Por favor, inténtelo de nuevo.');
           toast({
             variant: 'destructive',
-            title: 'AI Error',
-            description: 'Could not summarize the quote document.',
+            title: 'Error de IA',
+            description: 'No se pudo resumir el documento de la cotización.',
           });
         } finally {
           setIsLoading(false);
@@ -99,7 +99,7 @@ export default function ReviewQuoteModal({
       <div className="space-y-4 text-sm">
         <Alert>
           <Bot className="h-4 w-4" />
-          <AlertTitle>AI-Generated Summary</AlertTitle>
+          <AlertTitle>Resumen Generado por IA</AlertTitle>
           <AlertDescription>{summary.summary}</AlertDescription>
         </Alert>
         <div className="text-xs text-muted-foreground">{summary.progress}</div>
@@ -121,10 +121,10 @@ export default function ReviewQuoteModal({
         <DialogHeader>
           <DialogTitle className="font-headline text-2xl flex items-center gap-2">
             <FileText />
-            Review Quote for {project?.clientName}
+            Revisar Cotización para {project?.clientName}
           </DialogTitle>
           <DialogDescription>
-            Review the AI-generated summary of the quote: {project?.quoteFileName}
+            Revise el resumen generado por IA de la cotización: {project?.quoteFileName}
           </DialogDescription>
         </DialogHeader>
         <div className="py-4 min-h-[150px]">
@@ -134,11 +134,11 @@ export default function ReviewQuoteModal({
         </div>
         <DialogFooter>
             <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Close
+                Cerrar
             </Button>
             <Button onClick={handleApprove} disabled={isLoading || !!error}>
                 <CheckCircle className="mr-2 h-4 w-4" />
-                Approve Quote
+                Aprobar Cotización
             </Button>
         </DialogFooter>
       </DialogContent>
