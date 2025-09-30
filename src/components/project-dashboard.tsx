@@ -38,12 +38,10 @@ import {
   MoreHorizontal,
   PlusCircle,
   Search,
-  Bell,
   AlertCircle,
   Users,
   FileUp,
   Gavel,
-  Lightbulb,
 } from 'lucide-react';
 import {
   format,
@@ -312,29 +310,29 @@ export default function ProjectDashboard() {
 
   const getNeedsAttention = (project: Project) => {
     if (!now) return false;
-    const daysSince = differenceInDays(now, parseISO(project.lastInteractionDate));
-    const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
     
-    if (project.status === 'Approved' || project.status === 'Rejected' || project.status === 'Closed') return false;
+    // Ignore closed projects
+    if (['Approved', 'Rejected', 'Closed'].includes(project.status)) return false;
 
-    if (project.status === 'Quote Sent' && daysSince > 7) return true;
-    if (daysToDeadline < 5 && daysToDeadline >= 0) return true;
-    if (daysSince > 14) return true;
+    // Condition 1: Project has not been updated in over 24 hours
+    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
+      return true;
+    }
+
+    // Condition 2: Quote has been sent and over a week has passed
+    if (project.status === 'Quote Sent' && differenceInDays(now, parseISO(project.lastInteractionDate)) > 7) {
+      return true;
+    }
+
+    // Condition 3: Deadline is approaching (less than 5 days away)
+    const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
+    if (daysToDeadline < 5 && daysToDeadline >= 0) {
+      return true;
+    }
 
     return false;
   };
   
-  const needsFollowUpReminder = (project: Project) => {
-    if (
-      now &&
-      !['Approved', 'Rejected', 'Closed'].includes(project.status) &&
-      differenceInHours(now, parseISO(project.lastInteractionDate)) > 24
-    ) {
-      return true;
-    }
-    return false;
-  };
-
   if (!now) {
     return null; // or a loading skeleton
   }
@@ -453,7 +451,6 @@ export default function ProjectDashboard() {
             <TableBody>
               {filteredProjects.map((project) => {
                 const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24;
-                const showFollowUpReminder = needsFollowUpReminder(project);
                 
                 const isStatusChangeDisabled = (newStatus: Status) => {
                   if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
@@ -491,15 +488,6 @@ export default function ProjectDashboard() {
                     <TableCell className="font-medium">
                       <div>{project.clientName}</div>
                       <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
-                      {showFollowUpReminder && (
-                        <button
-                          className="flex items-center text-blue-600 hover:underline mt-1 text-sm"
-                          onClick={() => handleNeedsAttentionClick(project)}
-                        >
-                          <Lightbulb className="mr-1 h-4 w-4" />
-                          <span>Obtener sugerencia de IA</span>
-                        </button>
-                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -566,7 +554,7 @@ export default function ProjectDashboard() {
                         )}
                         {getNeedsAttention(project) && !isOverdue && (
                           <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)}>
-                            <AlertTriangle className="h-5 w-5 text-yellow-600 animate-pulse" />
+                            <AlertTriangle className="h-5 w-5 text-yellow-600" />
                             <span className="sr-only">Necesita Atención</span>
                           </Button>
                         )}
