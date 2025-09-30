@@ -23,7 +23,8 @@ import { isThisMonth, parseISO, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell } from 'lucide-react';
+import { Bell, AlertTriangle } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 type SalesReport = {
   user: User;
@@ -34,7 +35,7 @@ type SalesReport = {
 export default function ReportingView() {
   const [projects] = useState<Project[]>(initialProjects);
   const [users] = useState<User[]>(initialUsers);
-  const [notifications, setNotifications] = useState<AppNotification[]>(notificationsStore.get());
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
@@ -69,27 +70,25 @@ export default function ReportingView() {
   return (
     <div className="space-y-8">
       {unreadNotifications.length > 0 && (
-          <Card>
-              <CardHeader>
-                  <CardTitle className="font-headline text-2xl flex items-center gap-2"><Bell className="text-primary"/> Notificaciones</CardTitle>
-                  <CardDescription>Solicitudes de sincronización de su equipo.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                  <div className="space-y-4">
+          <Alert variant="destructive" className="bg-primary/10 border-primary/50 text-primary">
+              <Bell className="h-4 w-4 !text-primary" />
+              <AlertTitle className="font-headline text-lg text-primary">Nuevas Solicitudes de Sincronización</AlertTitle>
+              <AlertDescription>
+                  <div className="space-y-4 mt-2">
                       {unreadNotifications.map(notification => (
-                          <div key={notification.id} className="flex items-center justify-between p-3 bg-secondary rounded-lg">
+                          <div key={notification.id} className="flex items-center justify-between p-3 bg-primary/10 rounded-lg">
                               <div>
                                   <p className="font-semibold">{notification.message}</p>
-                                  <p className="text-sm text-muted-foreground">
+                                  <p className="text-sm text-primary/80">
                                       Solicitado por {notification.requestor.name} - {formatDistanceToNow(parseISO(notification.date), { addSuffix: true, locale: es })}
                                   </p>
                               </div>
-                              <Button onClick={() => handleMarkAsRead(notification.id)}>Marcar como leído</Button>
+                              <Button onClick={() => handleMarkAsRead(notification.id)} variant="outline" className="bg-transparent border-primary text-primary hover:bg-primary/20">Marcar como leído</Button>
                           </div>
                       ))}
                   </div>
-              </CardContent>
-          </Card>
+              </AlertDescription>
+          </Alert>
       )}
 
       <Card>
