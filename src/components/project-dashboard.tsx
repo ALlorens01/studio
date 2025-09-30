@@ -326,13 +326,10 @@ export default function ProjectDashboard() {
   const getFollowUpPrompt = (project: Project) => {
     if (
       now &&
-      project.status === 'Quote Sent' &&
-      project.quoteSentDate &&
-      differenceInHours(now, parseISO(project.quoteSentDate)) > 24 &&
-      project.status !== 'Follow-up in Progress' &&
-      project.status !== 'Closed'
+      !['Approved', 'Rejected', 'Closed'].includes(project.status) &&
+      differenceInHours(now, parseISO(project.lastInteractionDate)) > 24
     ) {
-      return 'Verificación de Contacto con el Cliente: El cliente no ha actualizado el estado. Contacte al cliente ahora para asegurar la continuidad del proceso de venta. Sugiero que programe una llamada de seguimiento inmediatamente.';
+      return `El estado no ha sido actualizado en más de 24 horas. Realice un seguimiento para asegurar la continuidad.`;
     }
     return null;
   };
@@ -467,6 +464,10 @@ export default function ProjectDashboard() {
                     'Closed',
                   ].includes(newStatus);
                   
+                  if (newStatus === 'Quote in Progress') {
+                    return false;
+                  }
+
                   if (isAdvancingToSentOrBeyond) {
                     if (!project.quoteUploaded || !project.quoteApproved) return true;
                   }
@@ -611,9 +612,10 @@ export default function ProjectDashboard() {
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <AssertiveInterventionModal open={isInterventionModalOpen} onOpenChange={setInterventionModalOpen} project={selectedProject} />}
-      {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} />}
+      {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selected-deProject} onApproveQuote={handleApproveQuote} />}
     </>
   );
 }
 
+    
     
