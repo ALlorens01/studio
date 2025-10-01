@@ -42,7 +42,6 @@ import {
   Users,
   FileUp,
   Gavel,
-  Lightbulb,
   MessageSquareWarning,
 } from 'lucide-react';
 import {
@@ -189,7 +188,7 @@ export default function ProjectDashboard() {
       'On Hold',
       'Closed',
     ].includes(newStatus);
-
+    
     if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
       // Allow moving to 'In Progress' without any checks
     } else if (isAdvancingToSentOrBeyond) {
@@ -360,11 +359,6 @@ export default function ProjectDashboard() {
     const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
     if (daysToDeadline < 5 && daysToDeadline >= 0) {
       return true;
-    }
-    
-    // Condition 3: Any other non-closed status is stalled for more than 24 hours
-    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
-        return true;
     }
 
     return false;
