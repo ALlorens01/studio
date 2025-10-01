@@ -34,6 +34,7 @@ export type Project = {
   creationDate: string; // ISO 8601 date string
   quoteSentDate?: string; // ISO 8601 date string
   clientProfile: string;
+  managerFeedback?: string;
 };
 
 export type AppNotification = {

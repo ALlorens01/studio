@@ -43,6 +43,7 @@ import {
   FileUp,
   Gavel,
   Lightbulb,
+  MessageSquareWarning,
 } from 'lucide-react';
 import {
   format,
@@ -155,7 +156,8 @@ export default function ProjectDashboard() {
     if (!now) return [];
     return projects.filter(p => 
       (p.status === 'Quote Pending' || p.status === 'Quote in Progress') &&
-      differenceInHours(now, parseISO(p.creationDate)) > 24
+      differenceInHours(now, parseISO(p.creationDate)) > 24 &&
+      !p.managerFeedback
     );
   }, [projects, now]);
 
@@ -235,7 +237,7 @@ export default function ProjectDashboard() {
   }
 
   const handleSimulateUpload = (project: Project) => {
-    handleUpdateProject({ ...project, quoteUploaded: true, quoteFileName: 'quote.pdf' });
+    handleUpdateProject({ ...project, quoteUploaded: true, quoteFileName: 'quote.pdf', managerFeedback: undefined });
     toast({
       title: 'Cotización Cargada',
       description: `Se ha adjuntado una cotización de prueba a ${project.clientName}.`,
@@ -258,7 +260,7 @@ export default function ProjectDashboard() {
   };
 
   const handleApproveQuote = (projectId: string) => {
-    setProjects(prev => prev.map(p => p.id === projectId ? {...p, quoteApproved: true} : p));
+    setProjects(prev => prev.map(p => p.id === projectId ? {...p, quoteApproved: true, managerFeedback: undefined } : p));
     toast({
       title: 'Cotización Aprobada',
       description: 'La cotización ha sido aprobada y el estado ahora puede ser actualizado.'
@@ -266,6 +268,20 @@ export default function ProjectDashboard() {
     setReviewQuoteModalOpen(false);
   }
   
+  const handleSendBackQuote = (projectId: string, feedback: string) => {
+    setProjects(prev => prev.map(p => p.id === projectId ? {
+      ...p, 
+      quoteApproved: false, 
+      status: 'Quote in Progress',
+      managerFeedback: feedback
+    } : p));
+    toast({
+      title: 'Cotización Enviada para Revisión',
+      description: 'Se ha notificado al vendedor sobre los cambios requeridos.'
+    });
+    setReviewQuoteModalOpen(false);
+  };
+
   const handleAddUser = (name: string) => {
     const newUser: User = {
       id: `user-${Date.now()}`,
@@ -344,6 +360,11 @@ export default function ProjectDashboard() {
     const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
     if (daysToDeadline < 5 && daysToDeadline >= 0) {
       return true;
+    }
+    
+    // Condition 3: Any other non-closed status is stalled for more than 24 hours
+    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
+        return true;
     }
 
     return false;
@@ -466,7 +487,7 @@ export default function ProjectDashboard() {
             </TableHeader>
             <TableBody>
               {filteredProjects.map((project) => {
-                const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24;
+                const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24 && !project.managerFeedback;
                 const followUpPrompt = getFollowUpPrompt(project);
                 
                 const isStatusChangeDisabled = (newStatus: Status) => {
@@ -501,12 +522,18 @@ export default function ProjectDashboard() {
                 }
 
                 return (
-                  <TableRow key={project.id} className={isOverdue ? 'bg-red-50' : ''}>
+                  <TableRow key={project.id} className={cn(isOverdue ? 'bg-red-50' : '', project.managerFeedback ? 'bg-yellow-50' : '')}>
                     <TableCell className="font-medium">
                       <div>{project.clientName}</div>
                       <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
                       {followUpPrompt && (
                         <div className="text-xs text-blue-600 mt-1 italic">{followUpPrompt}</div>
+                      )}
+                      {project.managerFeedback && (
+                         <div className="text-xs text-yellow-700 mt-2 p-2 bg-yellow-100 rounded-md border border-yellow-200">
+                           <p className="font-semibold flex items-center gap-1"><MessageSquareWarning className="h-4 w-4" /> Comentarios del Gerente:</p>
+                           <p className="italic">"{project.managerFeedback}"</p>
+                         </div>
                       )}
                     </TableCell>
                     <TableCell>
@@ -561,19 +588,19 @@ export default function ProjectDashboard() {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         {project.quoteUploaded && !project.quoteApproved && (
-                           <Button variant="ghost" size="icon" onClick={() => handleReviewQuoteClick(project)}>
-                             <Gavel className="h-5 w-5 text-blue-600" />
+                           <Button variant="ghost" size="icon" onClick={() => handleReviewQuoteClick(project)} title="Revisar Cotización">
+                             <Gavel className={cn("h-5 w-5", project.managerFeedback ? "text-yellow-600" : "text-blue-600")} />
                              <span className="sr-only">Revisar Cotización</span>
                            </Button>
                         )}
                         {isOverdue && (
-                          <Button variant="ghost" size="icon" onClick={() => handleInterventionClick(project)}>
+                          <Button variant="ghost" size="icon" onClick={() => handleInterventionClick(project)} title="CRÍTICO: Cotización Atrasada">
                             <AlertCircle className="h-5 w-5 text-red-600 animate-pulse" />
                             <span className="sr-only">CRÍTICO: Cotización Atrasada</span>
                           </Button>
                         )}
                         {getNeedsAttention(project) && !isOverdue && (
-                          <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)}>
+                          <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)} title="Necesita Atención">
                             <AlertTriangle className="h-5 w-5 text-yellow-600" />
                             <span className="sr-only">Necesita Atención</span>
                           </Button>
@@ -586,7 +613,7 @@ export default function ProjectDashboard() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => handleSimulateUpload(project)}>
+                            <DropdownMenuItem onClick={() => handleSimulateUpload(project)} disabled={project.quoteUploaded && !project.managerFeedback}>
                               <FileUp className="mr-2 h-4 w-4" />
                               Cargar Cotización
                             </DropdownMenuItem>
@@ -624,7 +651,7 @@ export default function ProjectDashboard() {
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <AssertiveInterventionModal open={isInterventionModalOpen} onOpenChange={setInterventionModalOpen} project={selectedProject} />}
-      {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} />}
+      {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
     </>
   );
 }

@@ -12,7 +12,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { FileText, CheckCircle, CircleAlert, Bot } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { FileText, CheckCircle, CircleAlert, Bot, Send } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { generateQuoteSummary, GenerateQuoteSummaryOutput } from '@/ai/flows/generate-quote-summary';
 import type { Project } from '@/lib/types';
@@ -22,6 +24,7 @@ type ReviewQuoteModalProps = {
   onOpenChange: (open: boolean) => void;
   project: Project | null;
   onApproveQuote: (projectId: string) => void;
+  onSendBackQuote: (projectId: string, feedback: string) => void;
 };
 
 export default function ReviewQuoteModal({
@@ -29,19 +32,23 @@ export default function ReviewQuoteModal({
   onOpenChange,
   project,
   onApproveQuote,
+  onSendBackQuote,
 }: ReviewQuoteModalProps) {
   const [summary, setSummary] = useState<GenerateQuoteSummaryOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState("");
   const { toast } = useToast();
 
   useEffect(() => {
     if (open && project?.quoteFileName) {
+      // Reset state on open
+      setFeedback("");
+      setError(null);
+      setSummary(null);
+
       const fetchSummary = async () => {
         setIsLoading(true);
-        setError(null);
-        setSummary(null);
-
         try {
           // In a real app, you would fetch the file content from storage.
           // Here, we'll use the project details as mock content.
@@ -74,6 +81,18 @@ export default function ReviewQuoteModal({
   const handleApprove = () => {
     if (project) {
       onApproveQuote(project.id);
+    }
+  };
+
+  const handleSendBack = () => {
+    if (project && feedback.trim()) {
+      onSendBackQuote(project.id, feedback);
+    } else {
+        toast({
+            variant: 'destructive',
+            title: 'Feedback Requerido',
+            description: 'Por favor, proporcione un motivo para enviar la cotización de vuelta.',
+        });
     }
   };
 
@@ -127,14 +146,26 @@ export default function ReviewQuoteModal({
             Revise el resumen generado por IA de la cotización: {project?.quoteFileName}
           </DialogDescription>
         </DialogHeader>
-        <div className="py-4 min-h-[150px]">
-          {isLoading && renderLoadingState()}
-          {error && renderError()}
-          {!isLoading && !error && summary && renderSummary()}
+        <div className="py-4 space-y-4">
+          <div className="min-h-[150px]">
+            {isLoading && renderLoadingState()}
+            {error && renderError()}
+            {!isLoading && !error && summary && renderSummary()}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="feedback" className="font-semibold">Enviar de vuelta con Comentarios (si es necesario)</Label>
+            <Textarea 
+              id="feedback"
+              placeholder="Ej: 'Por favor, ajuste el precio del ítem X e incluya nuestro acuerdo de servicio...'"
+              value={feedback}
+              onChange={(e) => setFeedback(e.target.value)}
+            />
+          </div>
         </div>
         <DialogFooter>
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-                Cerrar
+            <Button variant="destructive" onClick={handleSendBack} disabled={!feedback.trim()}>
+                <Send className="mr-2 h-4 w-4" />
+                Enviar de Vuelta para Revisión
             </Button>
             <Button onClick={handleApprove} disabled={isLoading || !!error}>
                 <CheckCircle className="mr-2 h-4 w-4" />
