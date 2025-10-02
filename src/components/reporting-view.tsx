@@ -23,7 +23,7 @@ import { isThisMonth, parseISO, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, FilePlus } from 'lucide-react';
+import { Bell, FilePlus, Eye } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 type SalesReport = {
@@ -32,7 +32,12 @@ type SalesReport = {
   closingRatio: number;
 };
 
-export default function ReportingView() {
+type ReportingViewProps = {
+  onNavigateToDashboard: () => void;
+};
+
+
+export default function ReportingView({ onNavigateToDashboard }: ReportingViewProps) {
   const [projects] = useState<Project[]>(initialProjects);
   const [users] = useState<User[]>(initialUsers);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -68,6 +73,11 @@ export default function ReportingView() {
   const handleMarkAsRead = (id: string) => {
     markNotificationAsRead(id);
   }
+  
+  const handleViewProject = (notificationId: string) => {
+    handleMarkAsRead(notificationId);
+    onNavigateToDashboard();
+  };
 
   return (
     <div className="space-y-8">
@@ -107,7 +117,10 @@ export default function ReportingView() {
                                       Creado por {notification.requestor.name} - {formatDistanceToNow(parseISO(notification.date), { addSuffix: true, locale: es })}
                                   </p>
                               </div>
-                              <Button onClick={() => handleMarkAsRead(notification.id)} variant="outline" className="bg-transparent border-blue-500 text-blue-600 hover:bg-blue-200/50">Marcar como leído</Button>
+                               <Button onClick={() => handleViewProject(notification.id)} variant="outline" className="bg-blue-100 border-blue-500 text-blue-600 hover:bg-blue-200/50">
+                                <Eye className="mr-2 h-4 w-4" />
+                                Ver Proyecto
+                              </Button>
                           </div>
                       ))}
                   </div>
