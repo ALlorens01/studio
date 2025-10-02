@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
@@ -114,14 +115,25 @@ const motivationalPhrases = [
 
 type ProjectDashboardProps = {
   highlightedProjectId: string | null;
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+  filterAssignee: string;
+  setFilterAssignee: (assignee: string) => void;
+  filterPriority: Priority | 'all';
+  setFilterPriority: (priority: Priority | 'all') => void;
 };
 
-export default function ProjectDashboard({ highlightedProjectId }: ProjectDashboardProps) {
+export default function ProjectDashboard({
+  highlightedProjectId,
+  searchQuery,
+  setSearchQuery,
+  filterAssignee,
+  setFilterAssignee,
+  filterPriority,
+  setFilterPriority,
+}: ProjectDashboardProps) {
   const [projects, setProjects] = useState<Project[]>(initialProjects);
   const [users, setUsers] = useState<User[]>(initialUsers);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterAssignee, setFilterAssignee] = useState('all');
-  const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isInterventionModalOpen, setInterventionModalOpen] = useState(false);
@@ -142,31 +154,13 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
     }, 60000); // Update every minute to re-evaluate time-based conditions
     return () => clearInterval(timer);
   }, []);
-  
-  useEffect(() => {
-    if (highlightedProjectId) {
-      // Clear filters to ensure the project is visible
-      setSearchQuery('');
-      setFilterAssignee('all');
-      setFilterPriority('all');
-
-      // Scroll to and highlight the project row
-      setTimeout(() => {
-        highlightedRowRef.current?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }, 100);
-    }
-  }, [highlightedProjectId]);
-
 
   const { toast } = useToast();
 
   const filteredProjects = useMemo(() => {
     return projects
       .filter((project) =>
-        (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) || 
+        (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.assignedTo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.priority.toLowerCase().includes(searchQuery.toLowerCase()))
       )
@@ -174,14 +168,26 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
         (project) =>
           filterAssignee === 'all' || project.assignedTo.id === filterAssignee
       ).filter(
-        (project) => 
+        (project) =>
           filterPriority === 'all' || project.priority === filterPriority
       );
   }, [projects, searchQuery, filterAssignee, filterPriority]);
 
+  useEffect(() => {
+    if (highlightedProjectId && filteredProjects.find(p => p.id === highlightedProjectId)) {
+      setTimeout(() => {
+        highlightedRowRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 100);
+    }
+  }, [highlightedProjectId, filteredProjects]);
+
+
   const overdueQuoteProjects = useMemo(() => {
     if (!now) return [];
-    return projects.filter(p => 
+    return projects.filter(p =>
       (p.status === 'Quote Pending' || p.status === 'Quote in Progress') &&
       differenceInHours(now, parseISO(p.creationDate)) > 24 &&
       !p.managerFeedback
@@ -190,12 +196,12 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
 
   const missedDeadlineProjects = useMemo(() => {
     if (!now) return [];
-    return projects.filter(p => 
-      isAfter(now, parseISO(p.deadline)) && 
+    return projects.filter(p =>
+      isAfter(now, parseISO(p.deadline)) &&
       !['Approved', 'Rejected', 'Closed'].includes(p.status)
     );
   }, [projects, now]);
-  
+
   const handleUpdateProject = useCallback(
     (updatedProject: Project) => {
       setProjects((prevProjects) =>
@@ -216,7 +222,7 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
       'On Hold',
       'Closed',
     ].includes(newStatus);
-    
+
     if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
       // Allow moving to 'In Progress' without any checks
     } else if (isAdvancingToSentOrBeyond) {
@@ -237,7 +243,7 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
         return;
       }
     }
-    
+
     const quoteSentDate = newStatus === 'Quote Sent' ? new Date().toISOString() : project.quoteSentDate;
     handleUpdateProject({ ...project, status: newStatus, quoteSentDate, lastInteractionDate: new Date().toISOString() });
     toast({
@@ -278,17 +284,17 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
       description: `Se ha adjuntado una cotización de prueba a ${project.clientName}.`,
     });
   };
-  
+
   const handleNeedsAttentionClick = (project: Project) => {
     setSelectedProject(project);
     setAiModalOpen(true);
   };
-  
+
   const handleInterventionClick = (project: Project) => {
     setSelectedProject(project);
     setInterventionModalOpen(true);
   };
-  
+
   const handleReviewQuoteClick = (project: Project) => {
     setSelectedProject(project);
     setReviewQuoteModalOpen(true);
@@ -302,11 +308,11 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
     });
     setReviewQuoteModalOpen(false);
   }
-  
+
   const handleSendBackQuote = (projectId: string, feedback: string) => {
     setProjects(prev => prev.map(p => p.id === projectId ? {
-      ...p, 
-      quoteApproved: false, 
+      ...p,
+      quoteApproved: false,
       status: 'Quote in Progress',
       managerFeedback: feedback
     } : p));
@@ -329,13 +335,13 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
       description: `${name} ha sido añadido al equipo.`,
     });
   };
-  
+
   const handleDeleteUser = (userId: string) => {
     const user = users.find(u => u.id === userId);
     if (!user) return;
 
     const assignedProjects = projects.filter(p => p.assignedTo.id === userId);
-    
+
     if (assignedProjects.length > 0) {
       setUserToDelete(user);
       setReassignDialogOpen(true);
@@ -351,14 +357,14 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
   const handleReassignAndclose = (fromUserId: string, toUserId: string) => {
     const toUser = users.find(u => u.id === toUserId);
     if (!toUser) return;
-    
-    setProjects(prev => 
+
+    setProjects(prev =>
       prev.map(p => p.assignedTo.id === fromUserId ? {...p, assignedTo: toUser} : p)
     );
 
     const fromUser = users.find(u => u.id === fromUserId);
     setUsers(prev => prev.filter(u => u.id !== fromUserId));
-    
+
     setReassignDialogOpen(false);
     setUserToDelete(null);
 
@@ -371,7 +377,7 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
   const getFollowUpPrompt = (project: Project) => {
     if (!now) return null;
     if (['Approved', 'Rejected', 'Closed'].includes(project.status)) return null;
-  
+
     if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
       // Use a deterministic way to pick a phrase to avoid hydration mismatches
       const phraseIndex = project.id.length % motivationalPhrases.length;
@@ -379,10 +385,10 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
     }
     return null;
   };
-  
+
   const getNeedsAttention = (project: Project) => {
     if (!now) return false;
-    
+
     // Ignore closed projects
     if (['Approved', 'Rejected', 'Closed'].includes(project.status)) return false;
 
@@ -399,7 +405,7 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
 
     return false;
   };
-  
+
   if (!now) {
     return null; // or a loading skeleton
   }
@@ -519,7 +525,7 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
               {filteredProjects.map((project) => {
                 const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24 && !project.managerFeedback;
                 const followUpPrompt = getFollowUpPrompt(project);
-                
+
                 const isStatusChangeDisabled = (newStatus: Status) => {
                   if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
                     return false;
@@ -537,10 +543,10 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
                   if (isAdvancingToSentOrBeyond && (!project.quoteUploaded || !project.quoteApproved)) {
                     return true;
                   }
-                  
+
                   return false;
                 };
-                
+
                 const getTooltipContent = () => {
                   if (project.quoteUploaded && !project.quoteApproved) {
                     return 'Esperando aprobación del gerente.';
@@ -586,8 +592,8 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
                       </div>
                     </TableCell>
                     <TableCell>
-                      <Select 
-                        value={project.status} 
+                      <Select
+                        value={project.status}
                         onValueChange={(value: Status) => handleStatusChange(project, value)}
                       >
                           <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent disabled:opacity-50 disabled:cursor-not-allowed">
@@ -597,8 +603,8 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
                           </SelectTrigger>
                           <SelectContent>
                               {Object.keys(statusStyles).map(status => (
-                                  <SelectItem 
-                                    key={status} 
+                                  <SelectItem
+                                    key={status}
                                     value={status}
                                     disabled={isStatusChangeDisabled(status as Status)}
                                   >
@@ -683,9 +689,9 @@ export default function ProjectDashboard({ highlightedProjectId }: ProjectDashbo
         </CardContent>
       </Card>
       <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={handleAddProject} users={users} />
-      <ManageEmployeesDialog 
-        open={isManageEmployeesOpen} 
-        onOpenChange={setManageEmployeesOpen} 
+      <ManageEmployeesDialog
+        open={isManageEmployeesOpen}
+        onOpenChange={setManageEmployeesOpen}
         users={users}
         onAddUser={handleAddUser}
         onDeleteUser={handleDeleteUser}
