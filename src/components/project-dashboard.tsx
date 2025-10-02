@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   Table,
   TableBody,
@@ -112,7 +112,11 @@ const motivationalPhrases = [
   "Cada día cuenta. ¿Cuál es tu próximo paso con este proyecto?",
 ];
 
-export default function ProjectDashboard() {
+type ProjectDashboardProps = {
+  highlightedProjectId: string | null;
+};
+
+export default function ProjectDashboard({ highlightedProjectId }: ProjectDashboardProps) {
   const [projects, setProjects] = useState<Project[]>(initialProjects);
   const [users, setUsers] = useState<User[]>(initialUsers);
   const [searchQuery, setSearchQuery] = useState('');
@@ -128,6 +132,8 @@ export default function ProjectDashboard() {
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState<Date | null>(null);
 
+  const highlightedRowRef = useRef<HTMLTableRowElement>(null);
+
   useEffect(() => {
     // Set initial date on client-side only to avoid hydration mismatch
     setNow(new Date());
@@ -136,6 +142,24 @@ export default function ProjectDashboard() {
     }, 60000); // Update every minute to re-evaluate time-based conditions
     return () => clearInterval(timer);
   }, []);
+  
+  useEffect(() => {
+    if (highlightedProjectId) {
+      // Clear filters to ensure the project is visible
+      setSearchQuery('');
+      setFilterAssignee('all');
+      setFilterPriority('all');
+
+      // Scroll to and highlight the project row
+      setTimeout(() => {
+        highlightedRowRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 100);
+    }
+  }, [highlightedProjectId]);
+
 
   const { toast } = useToast();
 
@@ -527,8 +551,18 @@ export default function ProjectDashboard() {
                   return '';
                 }
 
+                const isHighlighted = project.id === highlightedProjectId;
+
                 return (
-                  <TableRow key={project.id} className={cn(isOverdue ? 'bg-red-50' : '', project.managerFeedback ? 'bg-yellow-50' : '')}>
+                  <TableRow
+                    key={project.id}
+                    ref={isHighlighted ? highlightedRowRef : null}
+                    className={cn(
+                      isOverdue ? 'bg-red-50' : '',
+                      project.managerFeedback ? 'bg-yellow-50' : '',
+                      isHighlighted ? 'bg-blue-100/70 animate-pulse-once' : ''
+                    )}
+                  >
                     <TableCell className="font-medium">
                       <div>{project.clientName}</div>
                       <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>

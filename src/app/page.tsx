@@ -8,6 +8,14 @@ import ReportingView from '@/components/reporting-view';
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
+
+  const handleNavigateToProject = (projectId: string) => {
+    setActiveTab('dashboard');
+    setHighlightedProjectId(projectId);
+    // Reset after a short delay to allow the dashboard to render and highlight
+    setTimeout(() => setHighlightedProjectId(null), 2000);
+  };
 
   return (
     <div className="flex min-h-screen w-full flex-col">
@@ -19,10 +27,10 @@ export default function Home() {
             <TabsTrigger value="reporting">Vista de Informes</TabsTrigger>
           </TabsList>
           <TabsContent value="dashboard">
-            <ProjectDashboard />
+            <ProjectDashboard highlightedProjectId={highlightedProjectId} />
           </TabsContent>
           <TabsContent value="reporting">
-            <ReportingView onNavigateToDashboard={() => setActiveTab('dashboard')} />
+            <ReportingView onNavigateToProject={handleNavigateToProject} />
           </TabsContent>
         </Tabs>
       </main>

@@ -33,11 +33,11 @@ type SalesReport = {
 };
 
 type ReportingViewProps = {
-  onNavigateToDashboard: () => void;
+  onNavigateToProject: (projectId: string) => void;
 };
 
 
-export default function ReportingView({ onNavigateToDashboard }: ReportingViewProps) {
+export default function ReportingView({ onNavigateToProject }: ReportingViewProps) {
   const [projects] = useState<Project[]>(initialProjects);
   const [users] = useState<User[]>(initialUsers);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -74,9 +74,9 @@ export default function ReportingView({ onNavigateToDashboard }: ReportingViewPr
     markNotificationAsRead(id);
   }
   
-  const handleViewProject = (notificationId: string) => {
-    handleMarkAsRead(notificationId);
-    onNavigateToDashboard();
+  const handleViewProject = (notification: AppNotification) => {
+    handleMarkAsRead(notification.id);
+    onNavigateToProject(notification.projectId);
   };
 
   return (
@@ -117,7 +117,7 @@ export default function ReportingView({ onNavigateToDashboard }: ReportingViewPr
                                       Creado por {notification.requestor.name} - {formatDistanceToNow(parseISO(notification.date), { addSuffix: true, locale: es })}
                                   </p>
                               </div>
-                               <Button onClick={() => handleViewProject(notification.id)} variant="outline" className="bg-blue-100 border-blue-500 text-blue-600 hover:bg-blue-200/50">
+                               <Button onClick={() => handleViewProject(notification)} variant="outline" className="bg-blue-100 border-blue-500 text-blue-600 hover:bg-blue-200/50">
                                 <Eye className="mr-2 h-4 w-4" />
                                 Ver Proyecto
                               </Button>
