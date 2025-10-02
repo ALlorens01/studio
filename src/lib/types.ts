@@ -8,7 +8,7 @@ export type Status =
   | 'On Hold'
   | 'Closed';
 
-export type Priority = 'High' | 'Medium' | 'Low';
+export type Priority = 'High' | 'Medium' | 'Low' | 'Pending';
 
 export type User = {
   id: string;

@@ -83,6 +83,7 @@ const priorityTranslations: { [key in Priority]: string } = {
   High: 'Alta',
   Medium: 'Media',
   Low: 'Baja',
+  Pending: 'Pendiente de Asignar',
 };
 
 const statusStyles: { [key in Status]: string } = {
@@ -97,9 +98,10 @@ const statusStyles: { [key in Status]: string } = {
 };
 
 const priorityStyles: { [key in Priority]: string } = {
-  'High': 'border-red-500 text-red-500',
-  'Medium': 'border-yellow-500 text-yellow-500',
-  'Low': 'border-green-500 text-green-500',
+  High: 'border-red-500 text-red-500',
+  Medium: 'border-yellow-500 text-yellow-500',
+  Low: 'border-green-500 text-green-500',
+  Pending: 'border-gray-400 text-gray-500 border-dashed',
 };
 
 const motivationalPhrases = [
@@ -500,6 +502,7 @@ export default function ProjectDashboard({
                   <SelectItem value="High">Alta</SelectItem>
                   <SelectItem value="Medium">Media</SelectItem>
                   <SelectItem value="Low">Baja</SelectItem>
+                  <SelectItem value="Pending">Pendiente</SelectItem>
                 </SelectContent>
               </Select>
                <Button onClick={() => setManageEmployeesOpen(true)} variant="outline">
@@ -631,7 +634,7 @@ export default function ProjectDashboard({
                       </div>
                     </TableCell>
                      <TableCell>
-                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left">
+                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left" disabled={project.priority === 'Pending' && project.status !== 'Quote Pending'}>
                         <Badge variant="outline" className={cn(priorityStyles[project.priority], "cursor-pointer hover:bg-muted/50 w-full justify-center")}>
                           {priorityTranslations[project.priority]}
                         </Badge>

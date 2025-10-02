@@ -26,6 +26,7 @@ const priorityTranslations: { [key in Priority]: string } = {
   High: 'Alta',
   Medium: 'Media',
   Low: 'Baja',
+  Pending: 'Pendiente de Asignar',
 };
 
 export default function SetPriorityModal({

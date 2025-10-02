@@ -39,7 +39,7 @@ import { CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
-import type { User, Project, Priority } from '@/lib/types';
+import type { User, Project } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 
 const formSchema = z.object({
@@ -77,23 +77,13 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     const now = new Date();
     const newProjectId = `proj-${Date.now()}`;
 
-    const estimatedValue = values.estimatedValue;
-    let priority: Priority;
-    if (estimatedValue >= 100000) {
-      priority = 'High';
-    } else if (estimatedValue >= 50000) {
-      priority = 'Medium';
-    } else {
-      priority = 'Low';
-    }
-
     const newProject: Omit<Project, 'id'> = {
       clientName: values.clientName,
       quoteTitle: values.quoteTitle,
       assignedTo,
       deadline: formatISO(values.deadline),
       estimatedValue: values.estimatedValue,
-      priority: 'Medium', // Default priority, manager will change it
+      priority: 'Pending', // Default priority, manager will change it
       status: 'Quote Pending',
       quoteUploaded: !!values.quoteFile?.[0]?.name,
       quoteFileName: values.quoteFile?.[0]?.name,
