@@ -45,6 +45,7 @@ const formSchema = z.object({
   clientName: z.string().min(2, { message: 'El nombre del cliente debe tener al menos 2 caracteres.' }),
   quoteTitle: z.string().min(2, { message: 'El título de la cotización debe tener al menos 2 caracteres.' }),
   assignedToId: z.string({ required_error: 'Por favor, seleccione un vendedor.' }),
+  priority: z.enum(['High', 'Medium', 'Low'], { required_error: 'Por favor, seleccione una prioridad.' }),
   deadline: z.date({ required_error: 'Se requiere una fecha de entrega.' }),
   estimatedValue: z.coerce.number().min(0, { message: 'El valor estimado debe ser un número positivo.' }),
   last3Interactions: z.string().optional(),
@@ -69,22 +70,11 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     },
   });
 
-  const getPriorityFromValue = (value: number): Priority => {
-    if (value >= 100000) {
-      return 'High';
-    }
-    if (value >= 50000) {
-      return 'Medium';
-    }
-    return 'Low';
-  };
-
   function onSubmit(values: z.infer<typeof formSchema>) {
     const assignedTo = users.find(u => u.id === values.assignedToId);
     if (!assignedTo) return;
 
     const now = new Date();
-    const priority = getPriorityFromValue(values.estimatedValue);
 
     const newProject: Omit<Project, 'id'> = {
       clientName: values.clientName,
@@ -92,7 +82,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
       assignedTo,
       deadline: formatISO(values.deadline),
       estimatedValue: values.estimatedValue,
-      priority: priority,
+      priority: values.priority,
       status: 'Quote Pending',
       quoteUploaded: !!values.quoteFile?.[0]?.name,
       quoteFileName: values.quoteFile?.[0]?.name,
@@ -116,7 +106,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
         <DialogHeader>
           <DialogTitle className="font-headline">Añadir Nuevo Proyecto</DialogTitle>
           <DialogDescription>
-            Rellene los detalles a continuación para crear un nuevo proyecto de ventas. La prioridad se asignará automáticamente según el valor estimado.
+            Rellene los detalles a continuación para crear un nuevo proyecto de ventas.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -149,28 +139,52 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                 )}
               />
             </div>
-            <FormField
-              control={form.control}
-              name="assignedToId"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Asignado a</FormLabel>
-                   <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Seleccione un vendedor" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {users.map(user => (
-                        <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="assignedToId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Asignado a</FormLabel>
+                       <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione un vendedor" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {users.map(user => (
+                            <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="priority"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Prioridad</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccione una prioridad" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="High">Alta</SelectItem>
+                          <SelectItem value="Medium">Media</SelectItem>
+                          <SelectItem value="Low">Baja</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+            </div>
             <div className="grid grid-cols-1">
               <FormField
                 control={form.control}
