@@ -25,9 +25,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
 } from '@/components/dropdown-menu';
 import {
   Select,
@@ -47,7 +44,6 @@ import {
   FileUp,
   Gavel,
   MessageSquareWarning,
-  Star,
 } from 'lucide-react';
 import {
   format,
@@ -70,6 +66,7 @@ import AssertiveInterventionModal from './assertive-intervention-modal';
 import ManageEmployeesDialog from './manage-employees-dialog';
 import ReviewQuoteModal from './review-quote-modal';
 import ReassignProjectsDialog from './reassign-projects-dialog';
+import SetPriorityModal from './set-priority-modal';
 
 const statusTranslations: { [key in Status]: string } = {
   'Quote Pending': 'Cotización Pendiente',
@@ -140,6 +137,7 @@ export default function ProjectDashboard({
   const [isManageEmployeesOpen, setManageEmployeesOpen] = useState(false);
   const [isReviewQuoteModalOpen, setReviewQuoteModalOpen] = useState(false);
   const [isReassignDialogOpen, setReassignDialogOpen] = useState(false);
+  const [isSetPriorityModalOpen, setSetPriorityModalOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState<Date | null>(null);
@@ -245,19 +243,22 @@ export default function ProjectDashboard({
     }
 
     const quoteSentDate = newStatus === 'Quote Sent' ? new Date().toISOString() : project.quoteSentDate;
-    handleUpdateProject({ ...project, status: newStatus, quoteSentDate, lastInteractionDate: new Date().toISOString() });
+    handleUpdateProject({ ...project, status: newStatus, lastInteractionDate: new Date().toISOString() });
     toast({
       title: 'Estado Actualizado',
       description: `El estado de ${project.clientName} cambió a ${statusTranslations[newStatus]}.`,
     });
   };
 
-  const handlePriorityChange = (project: Project, newPriority: Priority) => {
+  const handlePriorityChange = (projectId: string, newPriority: Priority) => {
+    const project = projects.find(p => p.id === projectId);
+    if (!project) return;
     handleUpdateProject({ ...project, priority: newPriority });
     toast({
       title: 'Prioridad Actualizada',
       description: `La prioridad de ${project.clientName} cambió a ${priorityTranslations[newPriority]}.`,
     });
+    setSetPriorityModalOpen(false);
   };
 
   const handleAddProject = (newProject: Omit<Project, 'id'>) => {
@@ -298,6 +299,11 @@ export default function ProjectDashboard({
   const handleReviewQuoteClick = (project: Project) => {
     setSelectedProject(project);
     setReviewQuoteModalOpen(true);
+  };
+  
+  const handleSetPriorityClick = (project: Project) => {
+    setSelectedProject(project);
+    setSetPriorityModalOpen(true);
   };
 
   const handleApproveQuote = (projectId: string) => {
@@ -625,7 +631,11 @@ export default function ProjectDashboard({
                       </div>
                     </TableCell>
                      <TableCell>
-                      <Badge variant="outline" className={cn(priorityStyles[project.priority])}>{priorityTranslations[project.priority]}</Badge>
+                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left">
+                        <Badge variant="outline" className={cn(priorityStyles[project.priority], "cursor-pointer hover:bg-muted/50 w-full justify-center")}>
+                          {priorityTranslations[project.priority]}
+                        </Badge>
+                      </button>
                     </TableCell>
                     <TableCell>{format(parseISO(project.deadline), 'd MMM, yyyy', { locale: es })}</TableCell>
                      <TableCell>
@@ -659,17 +669,6 @@ export default function ProjectDashboard({
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuSub>
-                                <DropdownMenuSubTrigger>
-                                    <Star className="mr-2 h-4 w-4" />
-                                    <span>Asignar Prioridad</span>
-                                </DropdownMenuSubTrigger>
-                                <DropdownMenuSubContent>
-                                    <DropdownMenuItem onClick={() => handlePriorityChange(project, 'High')}>Alta</DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => handlePriorityChange(project, 'Medium')}>Media</DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => handlePriorityChange(project, 'Low')}>Baja</DropdownMenuItem>
-                                </DropdownMenuSubContent>
-                            </DropdownMenuSub>
                             <DropdownMenuItem onClick={() => handleSimulateUpload(project)} disabled={project.quoteUploaded && !project.managerFeedback}>
                               <FileUp className="mr-2 h-4 w-4" />
                               Cargar Cotización
@@ -709,6 +708,9 @@ export default function ProjectDashboard({
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <AssertiveInterventionModal open={isInterventionModalOpen} onOpenChange={setInterventionModalOpen} project={selectedProject} />}
       {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
+      {selectedProject && <SetPriorityModal open={isSetPriorityModalOpen} onOpenChange={setSetPriorityModalOpen} project={selectedProject} onSetPriority={handlePriorityChange} />}
     </>
   );
 }
+
+    
