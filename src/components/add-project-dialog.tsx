@@ -47,7 +47,6 @@ const formSchema = z.object({
   assignedToId: z.string({ required_error: 'Por favor, seleccione un vendedor.' }),
   deadline: z.date({ required_error: 'Se requiere una fecha de entrega.' }),
   estimatedValue: z.coerce.number().min(0, { message: 'El valor estimado debe ser un número positivo.' }),
-  priority: z.enum(['High', 'Medium', 'Low']),
   last3Interactions: z.string().optional(),
   quoteFile: z.any().optional(),
 });
@@ -66,23 +65,34 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
       clientName: '',
       quoteTitle: '',
       estimatedValue: 0,
-      priority: 'Medium',
       last3Interactions: '',
     },
   });
+
+  const getPriorityFromValue = (value: number): Priority => {
+    if (value >= 100000) {
+      return 'High';
+    }
+    if (value >= 50000) {
+      return 'Medium';
+    }
+    return 'Low';
+  };
 
   function onSubmit(values: z.infer<typeof formSchema>) {
     const assignedTo = users.find(u => u.id === values.assignedToId);
     if (!assignedTo) return;
 
     const now = new Date();
+    const priority = getPriorityFromValue(values.estimatedValue);
+
     const newProject: Omit<Project, 'id'> = {
       clientName: values.clientName,
       quoteTitle: values.quoteTitle,
       assignedTo,
       deadline: formatISO(values.deadline),
       estimatedValue: values.estimatedValue,
-      priority: values.priority,
+      priority: priority,
       status: 'Quote Pending',
       quoteUploaded: !!values.quoteFile?.[0]?.name,
       quoteFileName: values.quoteFile?.[0]?.name,
@@ -106,7 +116,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
         <DialogHeader>
           <DialogTitle className="font-headline">Añadir Nuevo Proyecto</DialogTitle>
           <DialogDescription>
-            Rellene los detalles a continuación para crear un nuevo proyecto de ventas.
+            Rellene los detalles a continuación para crear un nuevo proyecto de ventas. La prioridad se asignará automáticamente según el valor estimado.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -161,7 +171,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                 </FormItem>
               )}
             />
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1">
               <FormField
                 control={form.control}
                 name="estimatedValue"
@@ -171,28 +181,6 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                     <FormControl>
                       <Input type="number" placeholder="50000" {...field} />
                     </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="priority"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Prioridad</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Seleccione prioridad" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="High">Alta</SelectItem>
-                        <SelectItem value="Medium">Media</SelectItem>
-                        <SelectItem value="Low">Baja</SelectItem>
-                      </SelectContent>
-                    </Select>
                     <FormMessage />
                   </FormItem>
                 )}
