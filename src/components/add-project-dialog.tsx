@@ -40,12 +40,12 @@ import { cn } from '@/lib/utils';
 import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, Priority } from '@/lib/types';
+import { addNotification } from '@/lib/notifications';
 
 const formSchema = z.object({
   clientName: z.string().min(2, { message: 'El nombre del cliente debe tener al menos 2 caracteres.' }),
   quoteTitle: z.string().min(2, { message: 'El título de la cotización debe tener al menos 2 caracteres.' }),
   assignedToId: z.string({ required_error: 'Por favor, seleccione un vendedor.' }),
-  priority: z.enum(['High', 'Medium', 'Low'], { required_error: 'Por favor, seleccione una prioridad.' }),
   deadline: z.date({ required_error: 'Se requiere una fecha de entrega.' }),
   estimatedValue: z.coerce.number().min(0, { message: 'El valor estimado debe ser un número positivo.' }),
   last3Interactions: z.string().optional(),
@@ -75,6 +75,17 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     if (!assignedTo) return;
 
     const now = new Date();
+    const newProjectId = `proj-${Date.now()}`;
+
+    const estimatedValue = values.estimatedValue;
+    let priority: Priority;
+    if (estimatedValue >= 100000) {
+      priority = 'High';
+    } else if (estimatedValue >= 50000) {
+      priority = 'Medium';
+    } else {
+      priority = 'Low';
+    }
 
     const newProject: Omit<Project, 'id'> = {
       clientName: values.clientName,
@@ -82,7 +93,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
       assignedTo,
       deadline: formatISO(values.deadline),
       estimatedValue: values.estimatedValue,
-      priority: values.priority,
+      priority: 'Medium', // Default priority, manager will change it
       status: 'Quote Pending',
       quoteUploaded: !!values.quoteFile?.[0]?.name,
       quoteFileName: values.quoteFile?.[0]?.name,
@@ -96,6 +107,18 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     };
 
     onAddProject(newProject);
+    
+    // Notify manager
+    addNotification({
+        id: `new-proj-${newProjectId}`,
+        type: 'new_project',
+        message: `Nuevo proyecto creado: ${newProject.clientName}. Por favor, asigne una prioridad.`,
+        projectId: newProjectId,
+        requestor: assignedTo, // The user who created the project
+        date: now.toISOString(),
+        read: false,
+    });
+
     form.reset();
     onOpenChange(false);
   }
@@ -106,7 +129,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
         <DialogHeader>
           <DialogTitle className="font-headline">Añadir Nuevo Proyecto</DialogTitle>
           <DialogDescription>
-            Rellene los detalles a continuación para crear un nuevo proyecto de ventas.
+            Rellene los detalles a continuación para crear un nuevo proyecto de ventas. La prioridad será asignada por un gerente.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -164,41 +187,17 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                 />
                 <FormField
                   control={form.control}
-                  name="priority"
+                  name="estimatedValue"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Prioridad</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccione una prioridad" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="High">Alta</SelectItem>
-                          <SelectItem value="Medium">Media</SelectItem>
-                          <SelectItem value="Low">Baja</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <FormLabel>Valor Estimado</FormLabel>
+                      <FormControl>
+                        <Input type="number" placeholder="50000" {...field} />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
-            </div>
-            <div className="grid grid-cols-1">
-              <FormField
-                control={form.control}
-                name="estimatedValue"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Valor Estimado</FormLabel>
-                    <FormControl>
-                      <Input type="number" placeholder="50000" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
             </div>
              <FormField
               control={form.control}

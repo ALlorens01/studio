@@ -39,7 +39,7 @@ export type Project = {
 
 export type AppNotification = {
     id: string;
-    type: 'sync_request' | 'deadline_missed';
+    type: 'sync_request' | 'deadline_missed' | 'new_project';
     message: string;
     projectId: string;
     requestor: User;

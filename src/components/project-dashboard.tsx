@@ -24,7 +24,10 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+} from '@/components/dropdown-menu';
 import {
   Select,
   SelectContent,
@@ -43,6 +46,7 @@ import {
   FileUp,
   Gavel,
   MessageSquareWarning,
+  Star,
 } from 'lucide-react';
 import {
   format,
@@ -215,6 +219,14 @@ export default function ProjectDashboard() {
     toast({
       title: 'Estado Actualizado',
       description: `El estado de ${project.clientName} cambió a ${statusTranslations[newStatus]}.`,
+    });
+  };
+
+  const handlePriorityChange = (project: Project, newPriority: Priority) => {
+    handleUpdateProject({ ...project, priority: newPriority });
+    toast({
+      title: 'Prioridad Actualizada',
+      description: `La prioridad de ${project.clientName} cambió a ${priorityTranslations[newPriority]}.`,
     });
   };
 
@@ -607,6 +619,17 @@ export default function ProjectDashboard() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuSub>
+                                <DropdownMenuSubTrigger>
+                                    <Star className="mr-2 h-4 w-4" />
+                                    <span>Asignar Prioridad</span>
+                                </DropdownMenuSubTrigger>
+                                <DropdownMenuSubContent>
+                                    <DropdownMenuItem onClick={() => handlePriorityChange(project, 'High')}>Alta</DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => handlePriorityChange(project, 'Medium')}>Media</DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => handlePriorityChange(project, 'Low')}>Baja</DropdownMenuItem>
+                                </DropdownMenuSubContent>
+                            </DropdownMenuSub>
                             <DropdownMenuItem onClick={() => handleSimulateUpload(project)} disabled={project.quoteUploaded && !project.managerFeedback}>
                               <FileUp className="mr-2 h-4 w-4" />
                               Cargar Cotización
