@@ -52,7 +52,7 @@ export const projects: Project[] = [
     status: 'Quote Pending',
     deadline: formatISO(addDays(new Date(), 45)),
     estimatedValue: 50000,
-    priority: 'Medium',
+    priority: 'Pending',
     quoteUploaded: false,
     quoteApproved: false,
     lastInteractionDate: formatISO(subDays(new Date(), 1)),
