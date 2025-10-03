@@ -35,7 +35,9 @@ export default function Home() {
   const projectsCollection = useMemoFirebase(() => firestore ? collection(firestore, 'projects') : null, [firestore]);
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsCollection);
 
-  const usersCollection = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'users') : null, [firestore, user]);
+  const isManager = userProfile?.role === 'manager';
+
+  const usersCollection = useMemoFirebase(() => (firestore && isManager) ? collection(firestore, 'users') : null, [firestore, isManager]);
   const { data: users, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
 
   const handleLogin = async () => {
@@ -103,7 +105,7 @@ export default function Home() {
 
 
   const handleAddProject = async (newProjectData: Omit<Project, 'id'>) => {
-      if (!projectsCollection) return;
+      if (!projectsCollection || !firestore) return;
       try {
           const docRef = await addDocumentNonBlocking(projectsCollection, newProjectData);
           if (docRef) {
@@ -137,11 +139,17 @@ export default function Home() {
   };
   
   const salesTeam = useMemo(() => {
-    return users ? users.filter(u => u.role === 'sales').map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL })) : [];
-  }, [users]);
+    if (isManager) {
+      return users ? users.filter(u => u.role === 'sales').map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL })) : [];
+    }
+    if (userProfile) {
+      return [{id: userProfile.uid, name: userProfile.displayName, avatarUrl: userProfile.photoURL}];
+    }
+    return [];
+  }, [users, isManager, userProfile]);
 
 
-  const isLoading = isUserLoading || areProjectsLoading || areUsersLoading;
+  const isLoading = isUserLoading || areProjectsLoading || (isManager && areUsersLoading);
 
   if (isLoading && user) {
      return (

@@ -40,7 +40,8 @@ import { CalendarIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
-import type { User, Project } from '@/lib/types';
+import type { User, Project, UserProfile } from '@/lib/types';
+import { useEffect } from 'react';
 
 const formSchema = z.object({
   clientName: z.string().min(2, { message: 'El nombre del cliente debe tener al menos 2 caracteres.' }),
@@ -57,9 +58,10 @@ type AddProjectDialogProps = {
   onOpenChange: (open: boolean) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   users: User[];
+  currentUserProfile: UserProfile;
 };
 
-export default function AddProjectDialog({ open, onOpenChange, onAddProject, users }: AddProjectDialogProps) {
+export default function AddProjectDialog({ open, onOpenChange, onAddProject, users, currentUserProfile }: AddProjectDialogProps) {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -70,9 +72,28 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     },
   });
 
+  const isManager = currentUserProfile.role === 'manager';
+
+  useEffect(() => {
+    if (!isManager) {
+        form.setValue('assignedToId', currentUserProfile.uid);
+    }
+  }, [isManager, currentUserProfile.uid, form]);
+
+
   function onSubmit(values: z.infer<typeof formSchema>) {
-    const assignedTo = users.find(u => u.id === values.assignedToId);
-    if (!assignedTo) return;
+    const assignedToUser = users.find(u => u.id === values.assignedToId);
+    if (!assignedToUser) {
+        // This should ideally not happen if the form is set up correctly
+        console.error("Selected user not found");
+        return;
+    }
+
+    const assignedTo: User = {
+        id: assignedToUser.id,
+        name: assignedToUser.name,
+        avatarUrl: assignedToUser.avatarUrl,
+    };
 
     const now = new Date();
 
@@ -140,28 +161,31 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               />
             </div>
             <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="assignedToId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Asignado a</FormLabel>
-                       <Select onValueChange={field.onChange} defaultValue={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccione un vendedor" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {users.map(user => (
-                            <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                {isManager && (
+                  <FormField
+                    control={form.control}
+                    name="assignedToId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Asignado a</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Seleccione un vendedor" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {users.map(user => (
+                              <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+                 {!isManager && <div />}
                 <FormField
                   control={form.control}
                   name="estimatedValue"

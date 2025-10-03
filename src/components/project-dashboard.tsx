@@ -685,7 +685,7 @@ export default function ProjectDashboard({
           </Table>
         </CardContent>
       </Card>
-      <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={onAddProject} users={users} />
+      <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={onAddProject} users={users} currentUserProfile={currentUserProfile} />
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <StagnationAuditModal open={isStagnationModalOpen} onOpenChange={setStagnationModalOpen} project={selectedProject} onSave={handleSaveAuditLog} />}
       {selectedProject && isManager && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
