@@ -46,7 +46,7 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
   const firestore = useFirestore();
 
   const usersCollection = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
-  const { data: usersData } = useCollection<UserProfile>(usersCollection);
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
 
   const users = useMemo(() => {
     return usersData ? usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL })) : [];
@@ -73,7 +73,7 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
   
   const salesReport = useMemo((): SalesReport[] => {
-    if (!users || users.length === 0) return [];
+    if (!users || users.length === 0 || areUsersLoading) return [];
     return users
       .filter(user => usersData?.find(u => u.uid === user.id)?.role === 'sales')
       .map(user => {
@@ -92,7 +92,7 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
           closingRatio: parseFloat(closingRatio.toFixed(2)),
         };
     });
-  }, [projects, users, usersData]);
+  }, [projects, users, usersData, areUsersLoading]);
 
 
   const handleMarkAsRead = (id: string) => {
@@ -103,6 +103,10 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
     handleMarkAsRead(notification.id);
     onNavigateToProject(notification.projectId);
   };
+
+  if (areUsersLoading) {
+    return null; // Or a loading skeleton
+  }
 
   return (
     <div className="space-y-8">
@@ -265,5 +269,3 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
     </div>
   );
 }
-
-    

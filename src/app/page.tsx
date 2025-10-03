@@ -92,11 +92,12 @@ export default function Home() {
     setTimeout(() => setHighlightedProjectId(null), 2000);
   };
 
-  const handleUpdateProject = useCallback((updatedProject: Project) => {
+  const handleUpdateProject = useCallback((updatedProject: Partial<Project> & { id: string }) => {
     if (!firestore) return;
     const projectRef = doc(firestore, 'projects', updatedProject.id);
-    setDocumentNonBlocking(projectRef, { ...updatedProject, lastInteractionDate: new Date().toISOString() }, { merge: true });
-  }, [firestore]);
+    const updateData = { ...updatedProject, lastInteractionDate: new Date().toISOString() };
+    setDocumentNonBlocking(projectRef, updateData, { merge: true });
+}, [firestore]);
 
 
   const handleAddProject = async (newProjectData: Omit<Project, 'id'>) => {
@@ -106,17 +107,23 @@ export default function Home() {
           if (docRef) {
               const projectWithId = { ...newProjectData, id: docRef.id };
               // Now update the document with its own ID
-              await setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
+              setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
               
-              addNotification({
-                  id: `new-proj-${projectWithId.id}`,
-                  type: 'new_project',
-                  message: `Nuevo proyecto '${projectWithId.quoteTitle}' para ${projectWithId.clientName} está listo para su revisión.`,
-                  projectId: projectWithId.id,
-                  requestor: projectWithId.assignedTo as User,
-                  date: new Date().toISOString(),
-                  read: false,
-              });
+              if(userProfile){
+                addNotification({
+                    id: `new-proj-${projectWithId.id}`,
+                    type: 'new_project',
+                    message: `Nuevo proyecto '${projectWithId.quoteTitle}' para ${projectWithId.clientName} está listo para su revisión.`,
+                    projectId: projectWithId.id,
+                    requestor: {
+                        id: userProfile.uid,
+                        name: userProfile.displayName,
+                        avatarUrl: userProfile.photoURL,
+                    },
+                    date: new Date().toISOString(),
+                    read: false,
+                });
+              }
 
               toast({
                   title: 'Proyecto Enviado a Revisión',
@@ -203,5 +210,3 @@ export default function Home() {
     </div>
   );
 }
-
-    

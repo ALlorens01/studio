@@ -70,6 +70,7 @@ import StagnationAuditModal from './stagnation-audit-modal';
 import ReviewQuoteModal from './review-quote-modal';
 import SetPriorityModal from './set-priority-modal';
 import LossAuditModal from './loss-audit-modal';
+import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 const statusTranslations: { [key in Status]: string } = {
   'REVISION_GERENCIAL': 'Revisión Gerencial',
@@ -161,7 +162,7 @@ export default function ProjectDashboard({
     () => (firestore && isManager) ? collection(firestore, 'users') : null,
     [firestore, isManager]
   );
-  const { data: usersData } = useCollection<UserProfile>(usersCollection);
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
 
   const users: User[] = useMemo(() => {
     if (isManager && usersData) {
@@ -432,7 +433,7 @@ export default function ProjectDashboard({
   };
 
 
-  if (!now) {
+  if (!now || (isManager && areUsersLoading)) {
     return null; // or a loading skeleton
   }
 
@@ -711,5 +712,3 @@ export default function ProjectDashboard({
     </>
   );
 }
-
-    
