@@ -53,7 +53,7 @@ export default function AssertiveInterventionModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="border-red-500 bg-red-50"
+        className="border-red-500 bg-red-50 sm:max-w-lg flex flex-col"
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
@@ -73,7 +73,7 @@ export default function AssertiveInterventionModal({
             ¿Cómo se puede proporcionar asistencia inmediata del equipo o de la gerencia?
           </p>
         </div>
-        <DialogFooter className="flex-col gap-2">
+        <DialogFooter className="flex-col gap-2 mt-auto">
           <Button onClick={handleRequestSync} variant="destructive">
             Solicitar una sincronización de 5 minutos con el gerente
           </Button>
