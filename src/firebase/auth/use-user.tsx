@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { useFirebase, useMemoFirebase } from '@/firebase/provider';
 import { doc, onSnapshot } from 'firebase/firestore';
 import type { UserProfile } from '@/lib/types';
-import type { User } from 'firebase/auth';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 
 /**
  * Interface for the return value of the useUser hook.
