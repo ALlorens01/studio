@@ -53,7 +53,7 @@ export default function AssertiveInterventionModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="sm:max-w-md border-red-500 bg-red-50"
+        className="sm:max-w-lg border-red-500 bg-red-50"
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
