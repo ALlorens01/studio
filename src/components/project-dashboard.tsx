@@ -183,9 +183,14 @@ export default function ProjectDashboard({
   const { toast } = useToast();
 
   const filteredProjects = useMemo(() => {
-    return projects
+    let displayProjects = projects;
+
+    if (!isManager) {
+        displayProjects = projects.filter(p => p.assignedTo.id === currentUserProfile.uid);
+    }
+    
+    return displayProjects
       .filter((project) =>
-        (!isManager ? project.assignedTo.id === currentUserProfile.uid : true) &&
         (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.assignedTo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.priority.toLowerCase().includes(searchQuery.toLowerCase()))

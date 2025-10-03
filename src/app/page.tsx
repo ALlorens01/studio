@@ -142,7 +142,7 @@ export default function Home() {
   
   const isLoading = isUserLoading || areProjectsLoading;
 
-  if (isLoading && user) {
+  if (isLoading || !userProfile) {
      return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
