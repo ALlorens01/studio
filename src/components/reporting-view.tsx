@@ -237,7 +237,7 @@ export default function ReportingView({ projects, users, onNavigateToProject }: 
                     <TableCell>{project.assignedTo.name}</TableCell>
                     <TableCell>{format(parseISO(project.futureRecontactDate!), 'd MMM, yyyy', { locale: es })}</TableCell>
                     <TableCell>{project.reasonForLoss}</TableCell>
-                    <TableCell className="max-w-xs truncate">
+                    <TableCell>
                       {project.closingNotes}
                     </TableCell>
                   </TableRow>
