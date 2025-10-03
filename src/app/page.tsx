@@ -1,8 +1,9 @@
+
 "use client";
 
 import { useState, useCallback, useMemo } from 'react';
 import { useUser, useFirestore, useCollection, useDoc, useMemoFirebase } from '@/firebase';
-import { doc, setDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, collection, serverTimestamp, addDoc } from 'firebase/firestore';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase/provider';
 import { setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
@@ -34,7 +35,7 @@ export default function Home() {
   const projectsCollection = useMemoFirebase(() => firestore ? collection(firestore, 'projects') : null, [firestore]);
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsCollection);
 
-  const usersCollection = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
+  const usersCollection = useMemoFirebase(() => (firestore && user) ? collection(firestore, 'users') : null, [firestore, user]);
   const { data: users, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
 
   const handleLogin = async () => {
@@ -101,28 +102,38 @@ export default function Home() {
   }, [firestore]);
 
 
-  const handleAddProject = (newProjectData: Omit<Project, 'id'>) => {
-    if (!projectsCollection) return;
-    
-    const newDocRef = doc(projectsCollection);
-    const projectWithId = { ...newProjectData, id: newDocRef.id };
+  const handleAddProject = async (newProjectData: Omit<Project, 'id'>) => {
+      if (!projectsCollection) return;
+      try {
+          const docRef = await addDocumentNonBlocking(projectsCollection, newProjectData);
+          if (docRef) {
+              const projectWithId = { ...newProjectData, id: docRef.id };
+              // Now update the document with its own ID
+              await setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
+              
+              addNotification({
+                  id: `new-proj-${projectWithId.id}`,
+                  type: 'new_project',
+                  message: `Nuevo proyecto '${projectWithId.quoteTitle}' para ${projectWithId.clientName} está listo para su revisión.`,
+                  projectId: projectWithId.id,
+                  requestor: projectWithId.assignedTo as User,
+                  date: new Date().toISOString(),
+                  read: false,
+              });
 
-    addDocumentNonBlocking(projectsCollection, projectWithId);
-    
-    addNotification({
-      id: `new-proj-${projectWithId.id}`,
-      type: 'new_project',
-      message: `Nuevo proyecto '${projectWithId.quoteTitle}' para ${projectWithId.clientName} está listo para su revisión.`,
-      projectId: projectWithId.id,
-      requestor: projectWithId.assignedTo as User,
-      date: new Date().toISOString(),
-      read: false,
-    });
-
-    toast({
-      title: 'Proyecto Enviado a Revisión',
-      description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
-    });
+              toast({
+                  title: 'Proyecto Enviado a Revisión',
+                  description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
+              });
+          }
+      } catch (e) {
+          console.error("Failed to add project", e);
+          toast({
+              variant: 'destructive',
+              title: 'Error al Añadir Proyecto',
+              description: 'No se pudo crear el nuevo proyecto. Por favor, inténtelo de nuevo.',
+          });
+      }
   };
   
   const salesTeam = useMemo(() => {
