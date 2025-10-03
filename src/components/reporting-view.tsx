@@ -235,9 +235,9 @@ export default function ReportingView({ projects, users, onNavigateToProject }: 
                       <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
                     </TableCell>
                     <TableCell>{project.assignedTo.name}</TableCell>
-                    <TableCell>{format(parseISO(project.futureRecontactDate!), 'd MMM, yyyy', { locale: es })}</TableCell>
+                    <TableCell>{project.futureRecontactDate ? format(parseISO(project.futureRecontactDate), 'd MMM, yyyy', { locale: es }) : 'N/A'}</TableCell>
                     <TableCell>{project.reasonForLoss}</TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-normal">
                       {project.closingNotes}
                     </TableCell>
                   </TableRow>

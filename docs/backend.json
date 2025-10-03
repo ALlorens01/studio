@@ -6,10 +6,9 @@
       "type": "object",
       "description": "Represents a user of the Sales Management Assistant application.",
       "properties": {
-        "id": {
+        "uid": {
           "type": "string",
-          "description": "Unique identifier for the user.",
-          "format": "uuid"
+          "description": "Unique identifier for the user, matching Firebase Auth UID."
         },
         "email": {
           "type": "string",
@@ -20,18 +19,19 @@
           "type": "string",
           "description": "The user's display name."
         },
+        "photoURL": {
+            "type": "string",
+            "description": "URL of the user's profile picture.",
+            "format": "uri"
+        },
         "role": {
           "type": "string",
-          "description": "The user's role within the application (e.g., 'sales', 'manager')."
-        },
-        "lastLogin": {
-          "type": "string",
-          "description": "The timestamp of the user's last login.",
-          "format": "date-time"
+          "description": "The user's role within the application.",
+          "enum": ["sales", "manager"]
         }
       },
       "required": [
-        "id",
+        "uid",
         "email",
         "role"
       ]
@@ -50,46 +50,116 @@
           "type": "string",
           "description": "The name of the client associated with the project."
         },
-        "salesPersonId": {
+        "quoteTitle": {
           "type": "string",
-          "description": "Reference to User. The ID of the sales person assigned to the project. (Relationship: User 1:N Project)"
+          "description": "The title of the quote."
         },
-        "quoteAmount": {
-          "type": "number",
-          "description": "The amount quoted for the project."
+        "assignedTo": {
+          "type": "object",
+          "description": "Denormalized user object of the salesperson assigned.",
+          "properties": {
+            "id": {"type": "string"},
+            "name": {"type": "string"},
+            "avatarUrl": {"type": "string"}
+          },
+          "required": ["id", "name"]
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the project.",
+          "enum": [
+            "REVISION_GERENCIAL",
+            "PENDING_CLIENT_INPUT",
+            "INTERNAL_ELABORATION",
+            "Quote Sent",
+            "Follow-up in Progress",
+            "Approved",
+            "Closed (Lost)",
+            "On Hold",
+            "Closed"
+          ]
+        },
+        "priority": {
+            "type": "string",
+            "enum": ["High", "Medium", "Low", "Pending"]
         },
         "deadline": {
           "type": "string",
           "description": "The deadline for the project.",
           "format": "date-time"
         },
-        "quoteDocumentURL": {
-          "type": "string",
-          "description": "URL of the quote document associated with the project.",
-          "format": "uri"
+        "estimatedValue": {
+          "type": "number",
+          "description": "The estimated value of the project."
         },
-        "status": {
-          "type": "string",
-          "description": "The current status of the project (e.g., 'Quote Pending', 'Quote Sent')."
+        "quoteUploaded": {
+            "type": "boolean"
+        },
+        "quoteFileName": {
+            "type": "string"
+        },
+        "quoteApproved": {
+            "type": "boolean"
+        },
+        "lastInteractionDate": {
+            "type": "string",
+            "format": "date-time"
+        },
+        "last3Interactions": {
+            "type": "string"
+        },
+        "projectDetails": {
+            "type": "string"
+        },
+        "creationDate": {
+            "type": "string",
+            "format": "date-time"
+        },
+        "quoteSentDate": {
+            "type": "string",
+            "format": "date-time"
+        },
+        "clientProfile": {
+            "type": "string"
+        },
+        "managerFeedback": {
+            "type": "string"
+        },
+        "stagnationAuditLog": {
+            "type": "string"
+        },
+        "reasonForLoss": {
+            "type": "string"
+        },
+        "futureAction": {
+            "type": "string"
+        },
+        "closingNotes": {
+            "type": "string"
+        },
+        "futureRecontactDate": {
+            "type": "string",
+            "format": "date-time"
         }
       },
       "required": [
-        "id",
         "clientName",
-        "salesPersonId",
+        "quoteTitle",
+        "assignedTo",
+        "status",
+        "priority",
         "deadline",
-        "status"
+        "estimatedValue"
       ]
     }
   },
   "auth": {
     "providers": [
-      "password",
-      "anonymous"
+      "google.com"
     ]
   },
   "firestore": {
-    "structure": [
+     "structure": [
       {
         "path": "/users/{userId}",
         "definition": {
@@ -97,11 +167,11 @@
           "schema": {
             "$ref": "#/backend/entities/User"
           },
-          "description": "Stores user profiles. Includes 'id', 'email', 'displayName', 'role', and 'lastLogin'.",
+          "description": "Stores user profiles, including their role ('sales' or 'manager').",
           "params": [
             {
               "name": "userId",
-              "description": "The unique identifier of the user."
+              "description": "The unique identifier of the user, from Firebase Auth."
             }
           ]
         }
@@ -113,7 +183,7 @@
           "schema": {
             "$ref": "#/backend/entities/Project"
           },
-          "description": "Stores project data. Includes denormalized 'salesPersonId' for authorization. Also includes 'clientName', 'quoteAmount', 'deadline', 'quoteDocumentURL', and 'status'.",
+          "description": "Stores all project data.",
           "params": [
             {
               "name": "projectId",
@@ -122,7 +192,6 @@
           ]
         }
       }
-    ],
-    "reasoning": "The Firestore data structure is designed to support secure user authentication and role-based access control (RBAC), ensuring that only authenticated users can access project data and that role checks are strictly enforced. The structure prioritizes authorization independence by denormalizing user roles into project documents, eliminating the need for `get()` calls in security rules and enabling atomic operations. Structural segregation is used to enforce a homogeneous security posture, and access modeling via path-based ownership is applied to user-owned data.\n\nSpecifically:\n\n1.  **/users/{userId}**: This collection stores user profiles, including the user's role. The role is critical for authorization and is also denormalized into the `projects` collection to avoid `get()` calls in security rules.\n\n2.  **/projects/{projectId}**: This collection stores project data. Crucially, it includes a denormalized `salesPersonId` field that is also the `userId`. In addition, a `manager` field is denormalized in project documents to indicate the manager role and is used in security rules to control access to sensitive operations like approving quotes or assigning priority levels.  The rules ensure that the user is authenticated and has the 'manager' role.\n\nThis design ensures Authorization Independence by denormalizing the 'role' attribute into the project documents, avoiding hierarchical authorization dependencies. The structure supports the required QAPs (Rules are not Filters) by using structural segregation, guaranteeing that list operations are secure and efficient without requiring filtering based on user roles in the rules themselves."
+    ]
   }
 }

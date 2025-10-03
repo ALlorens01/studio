@@ -85,7 +85,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
       priority: 'Pending', 
       status: 'REVISION_GERENCIAL',
       quoteUploaded: !!values.quoteFile?.[0]?.name,
-      quoteFileName: values.quoteFile?.[0]?.name,
+      quoteFileName: values.quoteFile?.[0]?.name || '',
       quoteApproved: false,
       lastInteractionDate: formatISO(now),
       creationDate: formatISO(now),

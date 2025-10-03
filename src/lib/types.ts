@@ -1,3 +1,5 @@
+import { Timestamp } from "firebase/firestore";
+
 export type Status =
   | 'REVISION_GERENCIAL'
   | 'PENDING_CLIENT_INPUT'
@@ -11,11 +13,21 @@ export type Status =
 
 export type Priority = 'High' | 'Medium' | 'Low' | 'Pending';
 
+// This represents a denormalized user object, stored within a project.
 export type User = {
   id: string;
   name: string;
   avatarUrl: string;
 };
+
+// This represents the user document stored in the /users collection in Firestore.
+export type UserProfile = {
+    uid: string;
+    email: string;
+    role: 'sales' | 'manager' | null;
+    displayName: string;
+    photoURL: string;
+}
 
 export type LossReason = 'Price' | 'Competition' | 'Timing';
 export type FutureAction = 'Final Close' | 'Future Recontact';

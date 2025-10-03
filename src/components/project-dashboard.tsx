@@ -45,6 +45,7 @@ import {
   Gavel,
   MessageSquareWarning,
   Star,
+  Trash2
 } from 'lucide-react';
 import {
   format,
@@ -57,15 +58,13 @@ import {
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 
-import type { Project, Status, User, Priority, LossReason, FutureAction } from '@/lib/types';
+import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
 import StagnationAuditModal from './stagnation-audit-modal';
-import ManageEmployeesDialog from './manage-employees-dialog';
 import ReviewQuoteModal from './review-quote-modal';
-import ReassignProjectsDialog from './reassign-projects-dialog';
 import SetPriorityModal from './set-priority-modal';
 import LossAuditModal from './loss-audit-modal';
 
@@ -118,10 +117,9 @@ const motivationalPhrases = [
 type ProjectDashboardProps = {
   projects: Project[];
   users: User[];
+  currentUserProfile: UserProfile;
   onUpdateProject: (project: Project) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
-  onAddUser: (name: string) => void;
-  onDeleteUser: (userId: string, reassignToUserId?: string) => void;
   highlightedProjectId: string | null;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
@@ -134,10 +132,9 @@ type ProjectDashboardProps = {
 export default function ProjectDashboard({
   projects,
   users,
+  currentUserProfile,
   onUpdateProject,
   onAddProject,
-  onAddUser,
-  onDeleteUser,
   highlightedProjectId,
   searchQuery,
   setSearchQuery,
@@ -149,16 +146,14 @@ export default function ProjectDashboard({
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isStagnationModalOpen, setStagnationModalOpen] = useState(false);
-  const [isManageEmployeesOpen, setManageEmployeesOpen] = useState(false);
   const [isReviewQuoteModalOpen, setReviewQuoteModalOpen] = useState(false);
-  const [isReassignDialogOpen, setReassignDialogOpen] = useState(false);
   const [isSetPriorityModalOpen, setSetPriorityModalOpen] = useState(false);
   const [isLossAuditModalOpen, setLossAuditModalOpen] = useState(false);
-  const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState<Date | null>(null);
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
+  const isManager = currentUserProfile.role === 'manager';
 
   useEffect(() => {
     setNow(new Date());
@@ -210,7 +205,7 @@ export default function ProjectDashboard({
   const missedDeadlineProjects = useMemo(() => {
     if (!now) return [];
     return projects.filter(p =>
-      isAfter(now, parseISO(p.deadline)) &&
+      p.deadline && isAfter(now, parseISO(p.deadline)) &&
       !['Approved', 'Closed (Lost)', 'Closed'].includes(p.status)
     );
   }, [projects, now]);
@@ -231,15 +226,14 @@ export default function ProjectDashboard({
       'Closed',
     ].includes(newStatus);
     
-    if (project.status === 'REVISION_GERENCIAL') {
+    if (project.status === 'REVISION_GERENCIAL' && !isManager) {
         toast({
             variant: "destructive",
             title: "Acción no permitida",
-            description: "Este proyecto debe ser aprobado por un gerente a través de la vista de informes.",
+            description: "Este proyecto debe ser aprobado por un gerente.",
         });
         return;
     }
-
 
     if (newStatus === 'INTERNAL_ELABORATION' && project.status === 'PENDING_CLIENT_INPUT') {
       // Allow moving to 'In Progress' without any checks
@@ -281,21 +275,12 @@ export default function ProjectDashboard({
   };
 
   const handleDeleteProject = (projectId: string) => {
-    const projectToDelete = projects.find((p) => p.id === projectId);
-    if (!projectToDelete) return;
-    // This is a mock implementation. In a real app, you'd call an API.
-    // Here we're just filtering out the project from the local state.
-    const updatedProjects = projects.filter((p) => p.id !== projectId);
-    // The parent component `Home` should update its state.
-    // However, onUpdateProject expects a single project.
-    // A more robust solution would be to have a dedicated onDeleteProject function.
-    // For now, let's just show a toast.
+    // In a real app this would call a Firestore delete function
+    // For now, it's a placeholder. The logic is in the parent component.
      toast({
-      title: 'Proyecto Eliminado',
-      description: `El proyecto ${projectToDelete.clientName} ha sido eliminado.`,
+      title: 'Función no implementada',
+      description: `La eliminación de proyectos se debe conectar a Firestore.`,
     });
-    // This is a workaround: we should have a `onDeleteProject` prop.
-    // Since we don't, we can't update the state here directly.
   };
 
   const handleSimulateUpload = (project: Project) => {
@@ -322,9 +307,7 @@ export default function ProjectDashboard({
   };
   
   const handleSetPriorityClick = (project: Project) => {
-    // This action should be reserved for managers, typically from the reporting view
-    // We'll simulate manager-only access here by allowing it on pending priority
-    if (project.status === 'REVISION_GERENCIAL' || project.priority === 'Pending') {
+    if (isManager && project.status === 'REVISION_GERENCIAL') {
       setSelectedProject(project);
       setSetPriorityModalOpen(true);
     } else {
@@ -338,7 +321,7 @@ export default function ProjectDashboard({
 
   const handleApproveQuote = (projectId: string) => {
     const project = projects.find(p => p.id === projectId);
-    if (!project) return;
+    if (!project || !isManager) return;
     onUpdateProject({...project, quoteApproved: true, managerFeedback: undefined });
     toast({
       title: 'Cotización Aprobada',
@@ -349,7 +332,7 @@ export default function ProjectDashboard({
 
   const handleSendBackQuote = (projectId: string, feedback: string) => {
     const project = projects.find(p => p.id === projectId);
-    if (!project) return;
+    if (!project || !isManager) return;
     onUpdateProject({
       ...project,
       quoteApproved: false,
@@ -363,29 +346,8 @@ export default function ProjectDashboard({
     setReviewQuoteModalOpen(false);
   };
 
-  const handleConfirmDeleteUser = (fromUserId: string, toUserId?: string) => {
-    onDeleteUser(fromUserId, toUserId);
-    setReassignDialogOpen(false);
-    setUserToDelete(null);
-  };
-
-  const requestDeleteUser = (userId: string) => {
-    const user = users.find(u => u.id === userId);
-    if (!user) return;
-
-    const assignedProjects = projects.filter(p => p.assignedTo.id === userId && p.status !== 'Closed' && p.status !== 'Closed (Lost)');
-
-    if (assignedProjects.length > 0) {
-      setUserToDelete(user);
-      setReassignDialogOpen(true);
-    } else {
-      onDeleteUser(userId);
-    }
-  };
-
-
   const getFollowUpPrompt = (project: Project) => {
-    if (!now) return null;
+    if (!now || !project.lastInteractionDate) return null;
     if (['Approved', 'Closed (Lost)', 'Closed', 'REVISION_GERENCIAL'].includes(project.status)) return null;
 
     if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 96) {
@@ -396,7 +358,7 @@ export default function ProjectDashboard({
   };
 
   const getNeedsAttention = (project: Project) => {
-    if (!now) return false;
+    if (!now || !project.lastInteractionDate || !project.deadline) return false;
 
     if (['Approved', 'Closed (Lost)', 'Closed', 'REVISION_GERENCIAL'].includes(project.status)) return false;
 
@@ -418,7 +380,7 @@ export default function ProjectDashboard({
       onUpdateProject({
           ...project,
           stagnationAuditLog: log,
-          lastInteractionDate: new Date().toISOString(), // Also update interaction date
+          lastInteractionDate: new Date().toISOString(),
       });
       setStagnationModalOpen(false);
       toast({
@@ -456,7 +418,7 @@ export default function ProjectDashboard({
 
 
   if (!now) {
-    return null;
+    return null; // or a loading skeleton
   }
 
   return (
@@ -546,10 +508,6 @@ export default function ProjectDashboard({
                   <SelectItem value="Pending">Pendiente</SelectItem>
                 </SelectContent>
               </Select>
-               <Button onClick={() => setManageEmployeesOpen(true)} variant="outline">
-                <Users className="mr-2 h-4 w-4" />
-                Gestionar Empleados
-              </Button>
                <Button onClick={() => setAddDialogOpen(true)} className="w-full md:w-auto">
                 <PlusCircle className="mr-2 h-4 w-4" />
                 Añadir Proyecto
@@ -577,24 +535,23 @@ export default function ProjectDashboard({
                 const followUpPrompt = getFollowUpPrompt(project);
 
                 const isStatusChangeDisabled = (newStatus: Status) => {
-                  if (project.status === 'REVISION_GERENCIAL') return true;
-                  if (newStatus === 'INTERNAL_ELABORATION' && project.status === 'PENDING_CLIENT_INPUT') return false;
+                  if (project.status === 'REVISION_GERENCIAL' && !isManager) return true;
                   
                   const isAdvancingToSentOrBeyond = ['Quote Sent', 'Follow-up in Progress', 'Approved', 'On Hold', 'Closed'].includes(newStatus);
                   if (isAdvancingToSentOrBeyond && (!project.quoteUploaded || !project.quoteApproved)) return true;
 
                   return false;
                 };
-
+                
                 const getTooltipContent = () => {
+                  if (project.status === 'REVISION_GERENCIAL' && !isManager) {
+                    return 'Acción del gerente requerida.';
+                  }
                   if (project.quoteUploaded && !project.quoteApproved) {
                     return 'Esperando aprobación del gerente.';
                   }
                   if (!project.quoteUploaded) {
                     return 'Cargue la cotización para continuar.';
-                  }
-                   if (project.status === 'REVISION_GERENCIAL') {
-                    return 'Manager action required in Reporting View.';
                   }
                   return '';
                 }
@@ -638,7 +595,7 @@ export default function ProjectDashboard({
                       <Select
                         value={project.status}
                         onValueChange={(value: Status) => handleStatusChange(project, value)}
-                        disabled={project.status === 'REVISION_GERENCIAL'}
+                        disabled={project.status === 'REVISION_GERENCIAL' && !isManager}
                       >
                           <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent disabled:opacity-50 disabled:cursor-not-allowed">
                               <SelectValue>
@@ -669,19 +626,19 @@ export default function ProjectDashboard({
                       </div>
                     </TableCell>
                      <TableCell>
-                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left" disabled={project.status !== 'REVISION_GERENCIAL' && project.priority !== 'Pending'}>
+                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left" disabled={!isManager || project.status !== 'REVISION_GERENCIAL'}>
                         <Badge variant="outline" className={cn(priorityStyles[project.priority], "cursor-pointer hover:bg-muted/50 w-full justify-center disabled:cursor-not-allowed disabled:opacity-60")}>
                            {project.status === 'REVISION_GERENCIAL' ? <Star className="h-3 w-3 mr-1"/> : null} {priorityTranslations[project.priority]}
                         </Badge>
                       </button>
                     </TableCell>
-                    <TableCell>{format(parseISO(project.deadline), 'd MMM, yyyy', { locale: es })}</TableCell>
+                    <TableCell>{project.deadline ? format(parseISO(project.deadline), 'd MMM, yyyy', { locale: es }) : 'N/A'}</TableCell>
                      <TableCell>
-                      {formatDistanceToNow(parseISO(project.lastInteractionDate), { addSuffix: true, locale: es })}
+                      {project.lastInteractionDate ? formatDistanceToNow(parseISO(project.lastInteractionDate), { addSuffix: true, locale: es }) : 'N/A'}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        {project.quoteUploaded && !project.quoteApproved && project.status !== 'REVISION_GERENCIAL' && (
+                        {isManager && project.quoteUploaded && !project.quoteApproved && project.status !== 'REVISION_GERENCIAL' && (
                            <Button variant="ghost" size="icon" onClick={() => handleReviewQuoteClick(project)} title="Revisar Cotización">
                              <Gavel className={cn("h-5 w-5", project.managerFeedback ? "text-yellow-600" : "text-blue-600")} />
                              <span className="sr-only">Revisar Cotización</span>
@@ -711,9 +668,12 @@ export default function ProjectDashboard({
                               <FileUp className="mr-2 h-4 w-4" />
                               Cargar Cotización
                             </DropdownMenuItem>
-                            <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteProject(project.id)}>
-                              Eliminar Proyecto
-                            </DropdownMenuItem>
+                            {isManager && (
+                              <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteProject(project.id)}>
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Eliminar Proyecto
+                              </DropdownMenuItem>
+                            )}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
@@ -726,27 +686,10 @@ export default function ProjectDashboard({
         </CardContent>
       </Card>
       <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={onAddProject} users={users} />
-      <ManageEmployeesDialog
-        open={isManageEmployeesOpen}
-        onOpenChange={setManageEmployeesOpen}
-        users={users}
-        onAddUser={onAddUser}
-        onDeleteUser={requestDeleteUser}
-      />
-      {userToDelete && (
-        <ReassignProjectsDialog
-          open={isReassignDialogOpen}
-          onOpenChange={setReassignDialogOpen}
-          userToDelete={userToDelete}
-          users={users.filter(u => u.id !== userToDelete.id)}
-          projectsToReassign={projects.filter(p => p.assignedTo.id === userToDelete.id && p.status !== 'Closed' && p.status !== 'Closed (Lost)')}
-          onReassignAndClose={handleConfirmDeleteUser}
-        />
-      )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <StagnationAuditModal open={isStagnationModalOpen} onOpenChange={setStagnationModalOpen} project={selectedProject} onSave={handleSaveAuditLog} />}
-      {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
-      {selectedProject && <SetPriorityModal open={isSetPriorityModalOpen} onOpenChange={setSetPriorityModalOpen} project={selectedProject} onSetPriority={handlePriorityChange} />}
+      {selectedProject && isManager && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
+      {selectedProject && isManager && <SetPriorityModal open={isSetPriorityModalOpen} onOpenChange={setSetPriorityModalOpen} project={selectedProject} onSetPriority={handlePriorityChange} />}
       {selectedProject && <LossAuditModal open={isLossAuditModalOpen} onOpenChange={setLossAuditModalOpen} project={selectedProject} onSave={handleSaveLossAudit} />}
     </>
   );
