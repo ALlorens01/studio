@@ -18,7 +18,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { projects as initialProjects, users as initialUsers } from '@/lib/data';
 import type { Project, User, AppNotification } from '@/lib/types';
 import { isThisMonth, parseISO, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -34,13 +33,13 @@ type SalesReport = {
 };
 
 type ReportingViewProps = {
+  projects: Project[];
+  users: User[];
   onNavigateToProject: (projectId: string) => void;
 };
 
 
-export default function ReportingView({ onNavigateToProject }: ReportingViewProps) {
-  const [projects] = useState<Project[]>(initialProjects);
-  const [users] = useState<User[]>(initialUsers);
+export default function ReportingView({ projects, users, onNavigateToProject }: ReportingViewProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   useEffect(() => {

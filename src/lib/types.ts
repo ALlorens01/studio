@@ -1,7 +1,7 @@
 export type Status =
   | 'REVISION_GERENCIAL'
-  | 'Quote Pending'
-  | 'Quote in Progress'
+  | 'PENDING_CLIENT_INPUT'
+  | 'INTERNAL_ELABORATION'
   | 'Quote Sent'
   | 'Follow-up in Progress'
   | 'Approved'
@@ -36,6 +36,7 @@ export type Project = {
   quoteSentDate?: string; // ISO 8601 date string
   clientProfile: string;
   managerFeedback?: string;
+  stagnationAuditLog?: string;
 };
 
 export type AppNotification = {

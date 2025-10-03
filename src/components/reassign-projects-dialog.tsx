@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from 'react';
@@ -62,7 +63,7 @@ export default function ReassignProjectsDialog({
             Reasignar Proyectos
           </DialogTitle>
           <DialogDescription>
-            {userToDelete.name} tiene {projectsToReassign.length} proyecto(s) asignado(s). Por favor, reasígnelos antes de eliminar a este empleado.
+            {userToDelete.name} tiene {projectsToReassign.length} proyecto(s) activo(s). Por favor, reasígnelos antes de eliminar a este empleado.
           </DialogDescription>
         </DialogHeader>
         <div className="py-4 space-y-4">

@@ -57,14 +57,12 @@ import {
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 
-import { projects as initialProjects, users as initialUsers } from '@/lib/data';
 import type { Project, Status, User, Priority } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { addNotification } from '@/lib/notifications';
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
-import AssertiveInterventionModal from './assertive-intervention-modal';
+import StagnationAuditModal from './stagnation-audit-modal';
 import ManageEmployeesDialog from './manage-employees-dialog';
 import ReviewQuoteModal from './review-quote-modal';
 import ReassignProjectsDialog from './reassign-projects-dialog';
@@ -72,8 +70,8 @@ import SetPriorityModal from './set-priority-modal';
 
 const statusTranslations: { [key in Status]: string } = {
   'REVISION_GERENCIAL': 'Revisión Gerencial',
-  'Quote Pending': 'Cotización Pendiente',
-  'Quote in Progress': 'Cotización en Progreso',
+  'PENDING_CLIENT_INPUT': 'Pendiente de Cliente',
+  'INTERNAL_ELABORATION': 'Elaboración Interna',
   'Quote Sent': 'Cotización Enviada',
   'Follow-up in Progress': 'Seguimiento en Progreso',
   'Approved': 'Aprobado',
@@ -91,8 +89,8 @@ const priorityTranslations: { [key in Priority]: string } = {
 
 const statusStyles: { [key in Status]: string } = {
   'REVISION_GERENCIAL': 'bg-orange-200 text-orange-800',
-  'Quote Pending': 'bg-gray-200 text-gray-800',
-  'Quote in Progress': 'bg-blue-200 text-blue-800',
+  'PENDING_CLIENT_INPUT': 'bg-gray-200 text-gray-800',
+  'INTERNAL_ELABORATION': 'bg-blue-200 text-blue-800',
   'Quote Sent': 'bg-indigo-200 text-indigo-800',
   'Follow-up in Progress': 'bg-purple-200 text-purple-800',
   'Approved': 'bg-green-200 text-green-800',
@@ -117,6 +115,12 @@ const motivationalPhrases = [
 ];
 
 type ProjectDashboardProps = {
+  projects: Project[];
+  users: User[];
+  onUpdateProject: (project: Project) => void;
+  onAddProject: (project: Omit<Project, 'id'>) => void;
+  onAddUser: (name: string) => void;
+  onDeleteUser: (userId: string, reassignToUserId?: string) => void;
   highlightedProjectId: string | null;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
@@ -127,6 +131,12 @@ type ProjectDashboardProps = {
 };
 
 export default function ProjectDashboard({
+  projects,
+  users,
+  onUpdateProject,
+  onAddProject,
+  onAddUser,
+  onDeleteUser,
   highlightedProjectId,
   searchQuery,
   setSearchQuery,
@@ -135,11 +145,9 @@ export default function ProjectDashboard({
   filterPriority,
   setFilterPriority,
 }: ProjectDashboardProps) {
-  const [projects, setProjects] = useState<Project[]>(initialProjects);
-  const [users, setUsers] = useState<User[]>(initialUsers);
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
-  const [isInterventionModalOpen, setInterventionModalOpen] = useState(false);
+  const [isStagnationModalOpen, setStagnationModalOpen] = useState(false);
   const [isManageEmployeesOpen, setManageEmployeesOpen] = useState(false);
   const [isReviewQuoteModalOpen, setReviewQuoteModalOpen] = useState(false);
   const [isReassignDialogOpen, setReassignDialogOpen] = useState(false);
@@ -188,12 +196,12 @@ export default function ProjectDashboard({
   }, [highlightedProjectId, filteredProjects]);
 
 
-  const overdueQuoteProjects = useMemo(() => {
+  const stagnantProjects = useMemo(() => {
     if (!now) return [];
     return projects.filter(p =>
-      (p.status === 'Quote Pending' || p.status === 'Quote in Progress') &&
-      differenceInHours(now, parseISO(p.creationDate)) > 48 &&
-      !p.managerFeedback
+      (p.status === 'PENDING_CLIENT_INPUT' || p.status === 'INTERNAL_ELABORATION') &&
+      differenceInHours(now, parseISO(p.lastInteractionDate)) > 48 &&
+      !p.stagnationAuditLog
     );
   }, [projects, now]);
 
@@ -205,16 +213,6 @@ export default function ProjectDashboard({
     );
   }, [projects, now]);
 
-  const handleUpdateProject = useCallback(
-    (updatedProject: Project) => {
-      setProjects((prevProjects) =>
-        prevProjects.map((p) =>
-          p.id === updatedProject.id ? updatedProject : p
-        )
-      );
-    },
-    []
-  );
 
   const handleStatusChange = (project: Project, newStatus: Status) => {
     const isAdvancingToSentOrBeyond = [
@@ -236,7 +234,7 @@ export default function ProjectDashboard({
     }
 
 
-    if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
+    if (newStatus === 'INTERNAL_ELABORATION' && project.status === 'PENDING_CLIENT_INPUT') {
       // Allow moving to 'In Progress' without any checks
     } else if (isAdvancingToSentOrBeyond) {
       if (!project.quoteUploaded) {
@@ -257,7 +255,7 @@ export default function ProjectDashboard({
       }
     }
 
-    handleUpdateProject({ ...project, status: newStatus, lastInteractionDate: new Date().toISOString() });
+    onUpdateProject({ ...project, status: newStatus, lastInteractionDate: new Date().toISOString(), stagnationAuditLog: undefined });
     toast({
       title: 'Estado Actualizado',
       description: `El estado de ${project.clientName} cambió a ${statusTranslations[newStatus]}.`,
@@ -267,36 +265,16 @@ export default function ProjectDashboard({
   const handlePriorityChange = (projectId: string, newPriority: Priority) => {
     const project = projects.find(p => p.id === projectId);
     if (!project) return;
-    handleUpdateProject({ ...project, priority: newPriority, status: 'Quote Pending' });
+    onUpdateProject({ ...project, priority: newPriority, status: 'INTERNAL_ELABORATION' });
     toast({
       title: 'Prioridad Actualizada',
-      description: `La prioridad de ${project.clientName} cambió a ${priorityTranslations[newPriority]}. El estado se ha actualizado a 'Cotización Pendiente'.`,
+      description: `La prioridad de ${project.clientName} cambió a ${priorityTranslations[newPriority]}. El estado se ha actualizado a 'Elaboración Interna'.`,
     });
     setSetPriorityModalOpen(false);
   };
 
-  const handleAddProject = (newProjectData: Omit<Project, 'id'>) => {
-    const projectWithId = { ...newProjectData, id: `proj-${Date.now()}` };
-    setProjects((prev) => [projectWithId, ...prev]);
-
-    addNotification({
-        id: `new-proj-${projectWithId.id}`,
-        type: 'new_project',
-        message: `Nuevo proyecto '${projectWithId.quoteTitle}' para ${projectWithId.clientName} está listo para su revisión.`,
-        projectId: projectWithId.id,
-        requestor: projectWithId.assignedTo, 
-        date: new Date().toISOString(),
-        read: false,
-    });
-
-    toast({
-      title: 'Proyecto Enviado a Revisión',
-      description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
-    });
-  };
-
   const handleDeleteProject = (projectId: string) => {
-    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    onUpdateProject(projects.filter((p) => p.id !== projectId) as any);
      toast({
       title: 'Proyecto Eliminado',
       description: `El proyecto ha sido eliminado exitosamente.`,
@@ -304,7 +282,7 @@ export default function ProjectDashboard({
   }
 
   const handleSimulateUpload = (project: Project) => {
-    handleUpdateProject({ ...project, quoteUploaded: true, quoteFileName: 'quote.pdf', managerFeedback: undefined });
+    onUpdateProject({ ...project, quoteUploaded: true, quoteFileName: 'quote.pdf', managerFeedback: undefined });
     toast({
       title: 'Cotización Cargada',
       description: `Se ha adjuntado una cotización de prueba a ${project.clientName}.`,
@@ -316,9 +294,9 @@ export default function ProjectDashboard({
     setAiModalOpen(true);
   };
 
-  const handleInterventionClick = (project: Project) => {
+  const handleStagnationClick = (project: Project) => {
     setSelectedProject(project);
-    setInterventionModalOpen(true);
+    setStagnationModalOpen(true);
   };
 
   const handleReviewQuoteClick = (project: Project) => {
@@ -342,7 +320,9 @@ export default function ProjectDashboard({
   };
 
   const handleApproveQuote = (projectId: string) => {
-    setProjects(prev => prev.map(p => p.id === projectId ? {...p, quoteApproved: true, managerFeedback: undefined } : p));
+    const project = projects.find(p => p.id === projectId);
+    if (!project) return;
+    onUpdateProject({...project, quoteApproved: true, managerFeedback: undefined });
     toast({
       title: 'Cotización Aprobada',
       description: 'La cotización ha sido aprobada y el estado ahora puede ser actualizado.'
@@ -351,12 +331,14 @@ export default function ProjectDashboard({
   }
 
   const handleSendBackQuote = (projectId: string, feedback: string) => {
-    setProjects(prev => prev.map(p => p.id === projectId ? {
-      ...p,
+    const project = projects.find(p => p.id === projectId);
+    if (!project) return;
+    onUpdateProject({
+      ...project,
       quoteApproved: false,
-      status: 'Quote in Progress',
+      status: 'INTERNAL_ELABORATION',
       managerFeedback: feedback
-    } : p));
+    });
     toast({
       title: 'Cotización Enviada para Revisión',
       description: 'Se ha notificado al vendedor sobre los cambios requeridos.'
@@ -364,56 +346,26 @@ export default function ProjectDashboard({
     setReviewQuoteModalOpen(false);
   };
 
-  const handleAddUser = (name: string) => {
-    const newUser: User = {
-      id: `user-${Date.now()}`,
-      name,
-      avatarUrl: `https://i.pravatar.cc/40?u=user-${Date.now()}`,
-    };
-    setUsers(prev => [...prev, newUser]);
-    toast({
-      title: 'Empleado Añadido',
-      description: `${name} ha sido añadido al equipo.`,
-    });
+  const handleConfirmDeleteUser = (fromUserId: string, toUserId?: string) => {
+    onDeleteUser(fromUserId, toUserId);
+    setReassignDialogOpen(false);
+    setUserToDelete(null);
   };
 
-  const handleDeleteUser = (userId: string) => {
+  const requestDeleteUser = (userId: string) => {
     const user = users.find(u => u.id === userId);
     if (!user) return;
 
-    const assignedProjects = projects.filter(p => p.assignedTo.id === userId);
+    const assignedProjects = projects.filter(p => p.assignedTo.id === userId && p.status !== 'Closed' && p.status !== 'Rejected');
 
     if (assignedProjects.length > 0) {
       setUserToDelete(user);
       setReassignDialogOpen(true);
     } else {
-      setUsers(prev => prev.filter(u => u.id !== userId));
-      toast({
-          title: 'Empleado Eliminado',
-          description: `${user.name} ha sido eliminado del equipo.`,
-      });
+      onDeleteUser(userId);
     }
   };
 
-  const handleReassignAndclose = (fromUserId: string, toUserId: string) => {
-    const toUser = users.find(u => u.id === toUserId);
-    if (!toUser) return;
-
-    setProjects(prev =>
-      prev.map(p => p.assignedTo.id === fromUserId ? {...p, assignedTo: toUser} : p)
-    );
-
-    const fromUser = users.find(u => u.id === fromUserId);
-    setUsers(prev => prev.filter(u => u.id !== fromUserId));
-
-    setReassignDialogOpen(false);
-    setUserToDelete(null);
-
-    toast({
-      title: 'Proyectos Reasignados y Empleado Eliminado',
-      description: `Los proyectos de ${fromUser?.name} han sido reasignados a ${toUser.name}, y el empleado ha sido eliminado.`,
-    });
-  };
 
   const getFollowUpPrompt = (project: Project) => {
     if (!now) return null;
@@ -443,6 +395,21 @@ export default function ProjectDashboard({
     return false;
   };
 
+  const handleSaveAuditLog = (projectId: string, log: string) => {
+      const project = projects.find(p => p.id === projectId);
+      if (!project) return;
+      onUpdateProject({
+          ...project,
+          stagnationAuditLog: log,
+          lastInteractionDate: new Date().toISOString(), // Also update interaction date
+      });
+      setStagnationModalOpen(false);
+      toast({
+          title: "Registro de Auditoría Guardado",
+          description: "La explicación ha sido guardada y el proyecto ha sido actualizado.",
+      });
+  };
+
   if (!now) {
     return null;
   }
@@ -450,20 +417,20 @@ export default function ProjectDashboard({
   return (
     <>
       <div className="space-y-4">
-        {overdueQuoteProjects.length > 0 && (
+        {stagnantProjects.length > 0 && (
           <Card className="border-red-500 bg-red-50">
             <CardHeader>
               <CardTitle className="text-red-700 flex items-center gap-2">
                 <AlertCircle className="h-6 w-6" />
-                ACCIÓN URGENTE: Cotizaciones con más de 48 horas sin enviar
+                ACCIÓN URGENTE: Proyectos estancados por más de 48 horas
               </CardTitle>
               <CardDescription className="text-red-600">
-                Los siguientes proyectos han excedido el límite de 48 horas para el envío de cotizaciones. Se requiere acción inmediata.
+                Los siguientes proyectos no han tenido cambios de estado en más de 48 horas. Se requiere una auditoría obligatoria.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <ul className="list-disc pl-5 text-sm text-red-700">
-                {overdueQuoteProjects.map(p => <li key={p.id}>{p.clientName} (Asignado a: {p.assignedTo.name})</li>)}
+                {stagnantProjects.map(p => <li key={p.id}>{p.clientName} (Asignado a: {p.assignedTo.name})</li>)}
               </ul>
             </CardContent>
           </Card>
@@ -561,12 +528,12 @@ export default function ProjectDashboard({
             </TableHeader>
             <TableBody>
               {filteredProjects.map((project) => {
-                const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 48 && !project.managerFeedback;
+                const isStagnant = stagnantProjects.some(p => p.id === project.id);
                 const followUpPrompt = getFollowUpPrompt(project);
 
                 const isStatusChangeDisabled = (newStatus: Status) => {
                   if (project.status === 'REVISION_GERENCIAL') return true;
-                  if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') return false;
+                  if (newStatus === 'INTERNAL_ELABORATION' && project.status === 'PENDING_CLIENT_INPUT') return false;
                   
                   const isAdvancingToSentOrBeyond = ['Quote Sent', 'Follow-up in Progress', 'Approved', 'Rejected', 'On Hold', 'Closed'].includes(newStatus);
                   if (isAdvancingToSentOrBeyond && (!project.quoteUploaded || !project.quoteApproved)) return true;
@@ -594,7 +561,7 @@ export default function ProjectDashboard({
                     key={project.id}
                     ref={isHighlighted ? highlightedRowRef : null}
                     className={cn(
-                      isOverdue ? 'bg-red-50' : '',
+                      isStagnant ? 'bg-red-50' : '',
                       project.managerFeedback ? 'bg-yellow-50' : '',
                       isHighlighted ? 'bg-blue-100/70 animate-pulse-once' : '',
                       project.status === 'REVISION_GERENCIAL' ? 'bg-orange-50' : ''
@@ -675,13 +642,13 @@ export default function ProjectDashboard({
                              <span className="sr-only">Revisar Cotización</span>
                            </Button>
                         )}
-                        {isOverdue && (
-                          <Button variant="ghost" size="icon" onClick={() => handleInterventionClick(project)} title="CRÍTICO: Cotización Atrasada">
+                        {isStagnant && (
+                          <Button variant="ghost" size="icon" onClick={() => handleStagnationClick(project)} title="CRÍTICO: Proyecto Estancado">
                             <AlertCircle className="h-5 w-5 text-red-600 animate-pulse" />
-                            <span className="sr-only">CRÍTICO: Cotización Atrasada</span>
+                            <span className="sr-only">CRÍTICO: Proyecto Estancado</span>
                           </Button>
                         )}
-                        {getNeedsAttention(project) && !isOverdue && (
+                        {getNeedsAttention(project) && !isStagnant && (
                           <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)} title="Necesita Atención">
                             <AlertTriangle className="h-5 w-5 text-yellow-600" />
                             <span className="sr-only">Necesita Atención</span>
@@ -713,13 +680,13 @@ export default function ProjectDashboard({
           </Table>
         </CardContent>
       </Card>
-      <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={handleAddProject} users={users} />
+      <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={onAddProject} users={users} />
       <ManageEmployeesDialog
         open={isManageEmployeesOpen}
         onOpenChange={setManageEmployeesOpen}
         users={users}
-        onAddUser={handleAddUser}
-        onDeleteUser={handleDeleteUser}
+        onAddUser={onAddUser}
+        onDeleteUser={requestDeleteUser}
       />
       {userToDelete && (
         <ReassignProjectsDialog
@@ -727,17 +694,14 @@ export default function ProjectDashboard({
           onOpenChange={setReassignDialogOpen}
           userToDelete={userToDelete}
           users={users.filter(u => u.id !== userToDelete.id)}
-          projectsToReassign={projects.filter(p => p.assignedTo.id === userToDelete.id)}
-          onReassignAndClose={handleReassignAndclose}
+          projectsToReassign={projects.filter(p => p.assignedTo.id === userToDelete.id && p.status !== 'Closed' && p.status !== 'Rejected')}
+          onReassignAndClose={handleConfirmDeleteUser}
         />
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
-      {selectedProject && <AssertiveInterventionModal open={isInterventionModalOpen} onOpenChange={setInterventionModalOpen} project={selectedProject} />}
+      {selectedProject && <StagnationAuditModal open={isStagnationModalOpen} onOpenChange={setStagnationModalOpen} project={selectedProject} onSave={handleSaveAuditLog} />}
       {selectedProject && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
       {selectedProject && <SetPriorityModal open={isSetPriorityModalOpen} onOpenChange={setSetPriorityModalOpen} project={selectedProject} onSetPriority={handlePriorityChange} />}
     </>
   );
 }
-
-    
-    

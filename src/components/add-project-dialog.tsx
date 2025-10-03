@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useForm } from 'react-hook-form';
@@ -40,7 +41,6 @@ import { cn } from '@/lib/utils';
 import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project } from '@/lib/types';
-import { addNotification } from '@/lib/notifications';
 
 const formSchema = z.object({
   clientName: z.string().min(2, { message: 'El nombre del cliente debe tener al menos 2 caracteres.' }),

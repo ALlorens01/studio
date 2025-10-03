@@ -51,7 +51,7 @@ export default function SetPriorityModal({
             Asignar Prioridad y Aprobar
           </DialogTitle>
           <DialogDescription>
-            Revise los detalles y asigne una prioridad para mover el proyecto a 'Cotización Pendiente'.
+            Revise los detalles y asigne una prioridad para mover el proyecto a 'Elaboración Interna'.
           </DialogDescription>
         </DialogHeader>
         {project && (

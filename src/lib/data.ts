@@ -32,7 +32,7 @@ export const projects: Project[] = [
     clientName: 'Data Solutions Ltd.',
     quoteTitle: 'ML Model Development',
     assignedTo: users[1],
-    status: 'Quote in Progress',
+    status: 'INTERNAL_ELABORATION',
     deadline: formatISO(addDays(new Date(), 30)),
     estimatedValue: 120000,
     priority: 'High',
