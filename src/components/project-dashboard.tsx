@@ -60,6 +60,9 @@ import { useToast } from '@/hooks/use-toast';
 
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
+
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
@@ -116,7 +119,6 @@ const motivationalPhrases = [
 
 type ProjectDashboardProps = {
   projects: Project[];
-  users: User[];
   currentUserProfile: UserProfile;
   onUpdateProject: (project: Project) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
@@ -131,7 +133,6 @@ type ProjectDashboardProps = {
 
 export default function ProjectDashboard({
   projects,
-  users,
   currentUserProfile,
   onUpdateProject,
   onAddProject,
@@ -154,6 +155,17 @@ export default function ProjectDashboard({
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
+  const firestore = useFirestore();
+
+  const usersCollection = useMemoFirebase(() => (firestore && isManager) ? collection(firestore, 'users') : null, [firestore, isManager]);
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
+
+  const users = useMemo(() => {
+    if (isManager) {
+      return usersData ? usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL })) : [];
+    }
+    return [{ id: currentUserProfile.uid, name: currentUserProfile.displayName, avatarUrl: currentUserProfile.photoURL }];
+  }, [usersData, isManager, currentUserProfile]);
 
   useEffect(() => {
     setNow(new Date());
@@ -168,6 +180,7 @@ export default function ProjectDashboard({
   const filteredProjects = useMemo(() => {
     return projects
       .filter((project) =>
+        (!isManager ? project.assignedTo.id === currentUserProfile.uid : true) &&
         (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.assignedTo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.priority.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -179,7 +192,7 @@ export default function ProjectDashboard({
         (project) =>
           filterPriority === 'all' || project.priority === filterPriority
       );
-  }, [projects, searchQuery, filterAssignee, filterPriority]);
+  }, [projects, searchQuery, filterAssignee, filterPriority, isManager, currentUserProfile.uid]);
 
   useEffect(() => {
     if (highlightedProjectId && filteredProjects.find(p => p.id === highlightedProjectId)) {
@@ -256,7 +269,7 @@ export default function ProjectDashboard({
       }
     }
 
-    onUpdateProject({ ...project, status: newStatus, lastInteractionDate: new Date().toISOString(), stagnationAuditLog: undefined });
+    onUpdateProject({ ...project, status: newStatus, stagnationAuditLog: undefined });
     toast({
       title: 'Estado Actualizado',
       description: `El estado de ${project.clientName} cambió a ${statusTranslations[newStatus]}.`,
@@ -380,7 +393,6 @@ export default function ProjectDashboard({
       onUpdateProject({
           ...project,
           stagnationAuditLog: log,
-          lastInteractionDate: new Date().toISOString(),
       });
       setStagnationModalOpen(false);
       toast({
@@ -406,7 +418,6 @@ export default function ProjectDashboard({
       futureAction: action,
       closingNotes: notes,
       futureRecontactDate: recontactDate,
-      lastInteractionDate: new Date().toISOString(),
     });
 
     setLossAuditModalOpen(false);
@@ -483,19 +494,21 @@ export default function ProjectDashboard({
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              <Select value={filterAssignee} onValueChange={setFilterAssignee}>
-                <SelectTrigger className="w-full md:w-[180px]">
-                  <SelectValue placeholder="Filtrar por persona" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Todos los vendedores</SelectItem>
-                  {users.map((user) => (
-                    <SelectItem key={user.id} value={user.id}>
-                      {user.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {isManager && users.length > 0 && (
+                <Select value={filterAssignee} onValueChange={setFilterAssignee}>
+                  <SelectTrigger className="w-full md:w-[180px]">
+                    <SelectValue placeholder="Filtrar por persona" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todos los vendedores</SelectItem>
+                    {users.filter(u => u.id !== currentUserProfile.uid).map((user) => (
+                      <SelectItem key={user.id} value={user.id}>
+                        {user.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
               <Select value={filterPriority} onValueChange={(value) => setFilterPriority(value as Priority | 'all')}>
                 <SelectTrigger className="w-full md:w-[180px]">
                   <SelectValue placeholder="Filtrar por prioridad" />
@@ -694,3 +707,5 @@ export default function ProjectDashboard({
     </>
   );
 }
+
+    

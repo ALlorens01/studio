@@ -2,8 +2,8 @@
 "use client";
 
 import { useState, useCallback, useMemo } from 'react';
-import { useUser, useFirestore, useCollection, useDoc, useMemoFirebase } from '@/firebase';
-import { doc, setDoc, collection, serverTimestamp, addDoc } from 'firebase/firestore';
+import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { doc, collection, serverTimestamp } from 'firebase/firestore';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase/provider';
 import { setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
@@ -34,11 +34,6 @@ export default function Home() {
 
   const projectsCollection = useMemoFirebase(() => firestore ? collection(firestore, 'projects') : null, [firestore]);
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsCollection);
-
-  const isManager = userProfile?.role === 'manager';
-
-  const usersCollection = useMemoFirebase(() => (firestore && isManager) ? collection(firestore, 'users') : null, [firestore, isManager]);
-  const { data: users, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
 
   const handleLogin = async () => {
     if (!auth) return;
@@ -100,7 +95,7 @@ export default function Home() {
   const handleUpdateProject = useCallback((updatedProject: Project) => {
     if (!firestore) return;
     const projectRef = doc(firestore, 'projects', updatedProject.id);
-    setDocumentNonBlocking(projectRef, updatedProject, { merge: true });
+    setDocumentNonBlocking(projectRef, { ...updatedProject, lastInteractionDate: new Date().toISOString() }, { merge: true });
   }, [firestore]);
 
 
@@ -139,17 +134,13 @@ export default function Home() {
   };
   
   const salesTeam = useMemo(() => {
-    if (isManager) {
-      return users ? users.filter(u => u.role === 'sales').map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL })) : [];
-    }
     if (userProfile) {
       return [{id: userProfile.uid, name: userProfile.displayName, avatarUrl: userProfile.photoURL}];
     }
     return [];
-  }, [users, isManager, userProfile]);
+  }, [userProfile]);
 
-
-  const isLoading = isUserLoading || areProjectsLoading || (isManager && areUsersLoading);
+  const isLoading = isUserLoading || areProjectsLoading;
 
   if (isLoading && user) {
      return (
@@ -194,7 +185,6 @@ export default function Home() {
           <TabsContent value="dashboard">
             <ProjectDashboard
               projects={projects || []}
-              users={salesTeam}
               currentUserProfile={userProfile}
               onUpdateProject={handleUpdateProject}
               onAddProject={handleAddProject}
@@ -211,7 +201,6 @@ export default function Home() {
             <TabsContent value="reporting">
               <ReportingView 
                 projects={projects || []}
-                users={salesTeam} 
                 onNavigateToProject={handleNavigateToProject}
               />
             </TabsContent>
@@ -221,3 +210,5 @@ export default function Home() {
     </div>
   );
 }
+
+    

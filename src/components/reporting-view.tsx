@@ -18,13 +18,16 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import type { Project, User, AppNotification } from '@/lib/types';
+import type { Project, User, AppNotification, UserProfile } from '@/lib/types';
 import { isThisMonth, parseISO, format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
+
 
 type SalesReport = {
   user: User;
@@ -34,13 +37,20 @@ type SalesReport = {
 
 type ReportingViewProps = {
   projects: Project[];
-  users: User[];
   onNavigateToProject: (projectId: string) => void;
 };
 
 
-export default function ReportingView({ projects, users, onNavigateToProject }: ReportingViewProps) {
+export default function ReportingView({ projects, onNavigateToProject }: ReportingViewProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const firestore = useFirestore();
+
+  const usersCollection = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
+  const { data: usersData } = useCollection<UserProfile>(usersCollection);
+
+  const users = useMemo(() => {
+    return usersData ? usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL })) : [];
+  }, [usersData]);
 
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
@@ -63,23 +73,26 @@ export default function ReportingView({ projects, users, onNavigateToProject }: 
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
   
   const salesReport = useMemo((): SalesReport[] => {
-    return users.map(user => {
-      const userProjects = projects.filter(p => p.assignedTo.id === user.id);
-      
-      const quotesThisMonth = userProjects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
+    if (!users || users.length === 0) return [];
+    return users
+      .filter(user => usersData?.find(u => u.uid === user.id)?.role === 'sales')
+      .map(user => {
+        const userProjects = projects.filter(p => p.assignedTo.id === user.id);
+        
+        const quotesThisMonth = userProjects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
 
-      const closedProjects = userProjects.filter(p => p.status === 'Approved' || p.status === 'Closed (Lost)');
-      const wonProjects = closedProjects.filter(p => p.status === 'Approved').length;
+        const closedProjects = userProjects.filter(p => p.status === 'Approved' || p.status === 'Closed (Lost)');
+        const wonProjects = closedProjects.filter(p => p.status === 'Approved').length;
 
-      const closingRatio = closedProjects.length > 0 ? (wonProjects / closedProjects.length) * 100 : 0;
+        const closingRatio = closedProjects.length > 0 ? (wonProjects / closedProjects.length) * 100 : 0;
 
-      return {
-        user,
-        totalQuotes: quotesThisMonth,
-        closingRatio: parseFloat(closingRatio.toFixed(2)),
-      };
+        return {
+          user,
+          totalQuotes: quotesThisMonth,
+          closingRatio: parseFloat(closingRatio.toFixed(2)),
+        };
     });
-  }, [projects, users]);
+  }, [projects, users, usersData]);
 
 
   const handleMarkAsRead = (id: string) => {
@@ -252,3 +265,5 @@ export default function ReportingView({ projects, users, onNavigateToProject }: 
     </div>
   );
 }
+
+    
