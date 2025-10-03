@@ -74,7 +74,7 @@ export default function AssertiveInterventionModal({
           </p>
         </div>
         <DialogFooter className="flex-col gap-2 mt-auto">
-          <Button onClick={handleRequestSync} variant="destructive">
+          <Button onClick={handleRequestSync} variant="destructive" className="h-auto whitespace-normal">
             Solicitar una sincronización de 5 minutos con el gerente
           </Button>
           <Button onClick={() => onOpenChange(false)} variant="outline">
