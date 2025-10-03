@@ -99,7 +99,7 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
 
   return (
     <div className="space-y-8">
-      <audio ref={audioRef} src="https://assets.mixkit.co/sfx/preview/mixkit-software-interface-start-2574.mp3" preload="auto" />
+      <audio ref={audioRef} src="https://cdn.freesound.org/previews/253/253887_3172671-lq.mp3" preload="auto" />
       
        <Card className="border-orange-500 bg-orange-50">
         <CardHeader>
