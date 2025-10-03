@@ -129,7 +129,6 @@ type ProjectDashboardProps = {
   setFilterAssignee: (assignee: string) => void;
   filterPriority: Priority | 'all';
   setFilterPriority: (priority: Priority | 'all') => void;
-  salesTeam: User[];
 };
 
 export default function ProjectDashboard({
@@ -144,7 +143,6 @@ export default function ProjectDashboard({
   setFilterAssignee,
   filterPriority,
   setFilterPriority,
-  salesTeam,
 }: ProjectDashboardProps) {
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
@@ -159,15 +157,19 @@ export default function ProjectDashboard({
   const isManager = currentUserProfile.role === 'manager';
   const firestore = useFirestore();
 
-  const usersCollection = useMemoFirebase(() => (firestore && isManager) ? collection(firestore, 'users') : null, [firestore, isManager]);
+  const usersCollection = useMemoFirebase(
+    () => (firestore && isManager) ? collection(firestore, 'users') : null,
+    [firestore, isManager]
+  );
   const { data: usersData } = useCollection<UserProfile>(usersCollection);
 
-  const users = useMemo(() => {
+  const users: User[] = useMemo(() => {
     if (isManager && usersData) {
       return usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
-    return salesTeam;
-  }, [usersData, isManager, salesTeam]);
+    // For sales role, only their own profile is needed.
+    return [{ id: currentUserProfile.uid, name: currentUserProfile.displayName, avatarUrl: currentUserProfile.photoURL }];
+  }, [usersData, isManager, currentUserProfile]);
 
   useEffect(() => {
     setNow(new Date());
@@ -496,7 +498,7 @@ export default function ProjectDashboard({
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              {isManager && users.length > 0 && (
+              {isManager && users.length > 1 && (
                 <Select value={filterAssignee} onValueChange={setFilterAssignee}>
                   <SelectTrigger className="w-full md:w-[180px]">
                     <SelectValue placeholder="Filtrar por persona" />
@@ -709,3 +711,5 @@ export default function ProjectDashboard({
     </>
   );
 }
+
+    
