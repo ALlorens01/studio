@@ -104,7 +104,7 @@ export const projects: Project[] = [
     clientName: 'Creative Visions',
     quoteTitle: 'Creative Design Tools License',
     assignedTo: users[2],
-    status: 'Rejected',
+    status: 'Closed (Lost)',
     deadline: formatISO(subDays(new Date(), 5)),
     estimatedValue: 40000,
     priority: 'Medium',
@@ -117,5 +117,9 @@ export const projects: Project[] = [
     creationDate: formatISO(subDays(new Date(), 10)),
     quoteSentDate: formatISO(subDays(new Date(), 9)),
     clientProfile: 'A digital marketing agency.',
+    reasonForLoss: 'Competition',
+    futureAction: 'Future Recontact',
+    closingNotes: 'They went with a cheaper competitor but were impressed with our features. They might be open to reconsidering next year when their contract is up.',
+    futureRecontactDate: formatISO(addDays(new Date(), 365)),
   },
 ];

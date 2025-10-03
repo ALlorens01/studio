@@ -5,7 +5,7 @@ export type Status =
   | 'Quote Sent'
   | 'Follow-up in Progress'
   | 'Approved'
-  | 'Rejected'
+  | 'Closed (Lost)'
   | 'On Hold'
   | 'Closed';
 
@@ -16,6 +16,9 @@ export type User = {
   name: string;
   avatarUrl: string;
 };
+
+export type LossReason = 'Price' | 'Competition' | 'Timing';
+export type FutureAction = 'Final Close' | 'Future Recontact';
 
 export type Project = {
   id: string;
@@ -37,6 +40,10 @@ export type Project = {
   clientProfile: string;
   managerFeedback?: string;
   stagnationAuditLog?: string;
+  reasonForLoss?: LossReason;
+  futureAction?: FutureAction;
+  closingNotes?: string;
+  futureRecontactDate?: string; // ISO 8601 date string
 };
 
 export type AppNotification = {

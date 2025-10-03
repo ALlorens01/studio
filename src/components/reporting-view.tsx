@@ -19,11 +19,11 @@ import {
 } from '@/components/ui/table';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import type { Project, User, AppNotification } from '@/lib/types';
-import { isThisMonth, parseISO, formatDistanceToNow } from 'date-fns';
+import { isThisMonth, parseISO, format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, FilePlus, Eye, AlertOctagon } from 'lucide-react';
+import { Bell, FilePlus, Eye, AlertOctagon, Archive } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 type SalesReport = {
@@ -53,6 +53,12 @@ export default function ReportingView({ projects, users, onNavigateToProject }: 
         .sort((a, b) => parseISO(b.creationDate).getTime() - parseISO(a.creationDate).getTime());
   }, [projects]);
   
+  const frozenPipelineProjects = useMemo(() => {
+    return projects
+      .filter(p => p.status === 'Closed (Lost)' && p.futureRecontactDate)
+      .sort((a, b) => parseISO(a.futureRecontactDate!).getTime() - parseISO(b.futureRecontactDate!).getTime());
+  }, [projects]);
+
   const unreadSyncRequests = notifications.filter(n => !n.read && n.type === 'sync_request');
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
   
@@ -62,7 +68,7 @@ export default function ReportingView({ projects, users, onNavigateToProject }: 
       
       const quotesThisMonth = userProjects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
 
-      const closedProjects = userProjects.filter(p => p.status === 'Approved' || p.status === 'Rejected');
+      const closedProjects = userProjects.filter(p => p.status === 'Approved' || p.status === 'Closed (Lost)');
       const wonProjects = closedProjects.filter(p => p.status === 'Approved').length;
 
       const closingRatio = closedProjects.length > 0 ? (wonProjects / closedProjects.length) * 100 : 0;
@@ -199,6 +205,48 @@ export default function ReportingView({ projects, users, onNavigateToProject }: 
               ))}
             </TableBody>
           </Table>
+        </CardContent>
+      </Card>
+      
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-headline text-3xl flex items-center gap-3"><Archive /> Pipeline Congelado</CardTitle>
+          <CardDescription>
+            Oportunidades a largo plazo para un futuro recontacto.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {frozenPipelineProjects.length > 0 ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Cliente</TableHead>
+                  <TableHead>Vendedor</TableHead>
+                  <TableHead>Fecha de Recontacto</TableHead>
+                  <TableHead>Razón de la Pérdida</TableHead>
+                  <TableHead>Notas</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {frozenPipelineProjects.map((project) => (
+                  <TableRow key={project.id}>
+                    <TableCell>
+                      <div className="font-medium">{project.clientName}</div>
+                      <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
+                    </TableCell>
+                    <TableCell>{project.assignedTo.name}</TableCell>
+                    <TableCell>{format(parseISO(project.futureRecontactDate!), 'd MMM, yyyy', { locale: es })}</TableCell>
+                    <TableCell>{project.reasonForLoss}</TableCell>
+                    <TableCell className="max-w-xs truncate">
+                      {project.closingNotes}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <p className="text-center text-muted-foreground py-4">No hay proyectos en el pipeline congelado.</p>
+          )}
         </CardContent>
       </Card>
     </div>
