@@ -133,11 +133,9 @@ export default function Home() {
       }
   };
   
-  const salesTeam = useMemo(() => {
-    if (userProfile) {
-      return [{id: userProfile.uid, name: userProfile.displayName, avatarUrl: userProfile.photoURL}];
-    }
-    return [];
+  const salesTeam: User[] = useMemo(() => {
+    if (!userProfile) return [];
+    return [{ id: userProfile.uid, name: userProfile.displayName, avatarUrl: userProfile.photoURL }];
   }, [userProfile]);
 
   const isLoading = isUserLoading || areProjectsLoading;
@@ -195,6 +193,7 @@ export default function Home() {
               setFilterAssignee={setFilterAssignee}
               filterPriority={filterPriority}
               setFilterPriority={setFilterPriority}
+              salesTeam={salesTeam}
             />
           </TabsContent>
           {userProfile.role === 'manager' && (
@@ -210,5 +209,3 @@ export default function Home() {
     </div>
   );
 }
-
-    

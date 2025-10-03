@@ -129,6 +129,7 @@ type ProjectDashboardProps = {
   setFilterAssignee: (assignee: string) => void;
   filterPriority: Priority | 'all';
   setFilterPriority: (priority: Priority | 'all') => void;
+  salesTeam: User[];
 };
 
 export default function ProjectDashboard({
@@ -143,6 +144,7 @@ export default function ProjectDashboard({
   setFilterAssignee,
   filterPriority,
   setFilterPriority,
+  salesTeam,
 }: ProjectDashboardProps) {
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
@@ -158,14 +160,14 @@ export default function ProjectDashboard({
   const firestore = useFirestore();
 
   const usersCollection = useMemoFirebase(() => (firestore && isManager) ? collection(firestore, 'users') : null, [firestore, isManager]);
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
+  const { data: usersData } = useCollection<UserProfile>(usersCollection);
 
   const users = useMemo(() => {
-    if (isManager) {
-      return usersData ? usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL })) : [];
+    if (isManager && usersData) {
+      return usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
-    return [{ id: currentUserProfile.uid, name: currentUserProfile.displayName, avatarUrl: currentUserProfile.photoURL }];
-  }, [usersData, isManager, currentUserProfile]);
+    return salesTeam;
+  }, [usersData, isManager, salesTeam]);
 
   useEffect(() => {
     setNow(new Date());
@@ -501,7 +503,7 @@ export default function ProjectDashboard({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Todos los vendedores</SelectItem>
-                    {users.filter(u => u.id !== currentUserProfile.uid).map((user) => (
+                    {users.map((user) => (
                       <SelectItem key={user.id} value={user.id}>
                         {user.name}
                       </SelectItem>
@@ -707,5 +709,3 @@ export default function ProjectDashboard({
     </>
   );
 }
-
-    
