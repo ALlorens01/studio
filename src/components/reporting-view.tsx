@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Card,
   CardContent,
@@ -42,8 +42,6 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
   const [projects] = useState<Project[]>(initialProjects);
   const [users] = useState<User[]>(initialUsers);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const previousUnreadCount = useRef(0);
 
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
@@ -58,16 +56,7 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
   
   const unreadSyncRequests = notifications.filter(n => !n.read && n.type === 'sync_request');
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
-  const currentUnreadCount = unreadSyncRequests.length + unreadNewProjects.length;
-
-
-  useEffect(() => {
-    if (currentUnreadCount > previousUnreadCount.current) {
-      audioRef.current?.play().catch(error => console.error("Error playing sound:", error));
-    }
-    previousUnreadCount.current = currentUnreadCount;
-  }, [currentUnreadCount]);
-
+  
   const salesReport = useMemo((): SalesReport[] => {
     return users.map(user => {
       const userProjects = projects.filter(p => p.assignedTo.id === user.id);
@@ -99,8 +88,6 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
 
   return (
     <div className="space-y-8">
-      <audio ref={audioRef} src="https://cdn.freesound.org/previews/253/253887_3172671-lq.mp3" preload="auto" />
-      
        <Card className="border-orange-500 bg-orange-50">
         <CardHeader>
           <CardTitle className="font-headline text-3xl text-orange-800 flex items-center gap-3"><AlertOctagon /> Cola de Revisión Gerencial</CardTitle>
