@@ -121,15 +121,9 @@ const motivationalPhrases = [
 type ProjectDashboardProps = {
   projects: Project[];
   currentUserProfile: UserProfile;
-  onUpdateProject: (project: Project) => void;
+  onUpdateProject: (project: Partial<Project> & { id: string }) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   highlightedProjectId: string | null;
-  searchQuery: string;
-  setSearchQuery: (query: string) => void;
-  filterAssignee: string;
-  setFilterAssignee: (assignee: string) => void;
-  filterPriority: Priority | 'all';
-  setFilterPriority: (priority: Priority | 'all') => void;
 };
 
 export default function ProjectDashboard({
@@ -138,12 +132,6 @@ export default function ProjectDashboard({
   onUpdateProject,
   onAddProject,
   highlightedProjectId,
-  searchQuery,
-  setSearchQuery,
-  filterAssignee,
-  setFilterAssignee,
-  filterPriority,
-  setFilterPriority,
 }: ProjectDashboardProps) {
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
@@ -153,6 +141,11 @@ export default function ProjectDashboard({
   const [isLossAuditModalOpen, setLossAuditModalOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState<Date | null>(null);
+  
+  // Filter state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterAssignee, setFilterAssignee] = useState('all');
+  const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
@@ -168,7 +161,7 @@ export default function ProjectDashboard({
     if (isManager && usersData) {
       return usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
-    // For sales role, only their own profile is needed.
+    // For sales role, only their own profile is needed for the AddProjectDialog.
     return [{ id: currentUserProfile.uid, name: currentUserProfile.displayName, avatarUrl: currentUserProfile.photoURL }];
   }, [usersData, isManager, currentUserProfile]);
 
@@ -183,13 +176,7 @@ export default function ProjectDashboard({
   const { toast } = useToast();
 
   const filteredProjects = useMemo(() => {
-    let displayProjects = projects;
-
-    if (!isManager) {
-        displayProjects = projects.filter(p => p.assignedTo.id === currentUserProfile.uid);
-    }
-    
-    return displayProjects
+    return projects
       .filter((project) =>
         (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.assignedTo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -202,7 +189,7 @@ export default function ProjectDashboard({
         (project) =>
           filterPriority === 'all' || project.priority === filterPriority
       );
-  }, [projects, searchQuery, filterAssignee, filterPriority, isManager, currentUserProfile.uid]);
+  }, [projects, searchQuery, filterAssignee, filterPriority]);
 
   useEffect(() => {
     if (highlightedProjectId && filteredProjects.find(p => p.id === highlightedProjectId)) {

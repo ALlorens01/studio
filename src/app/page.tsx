@@ -32,8 +32,26 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
-  const projectsCollection = useMemoFirebase(() => firestore ? collection(firestore, 'projects') : null, [firestore]);
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsCollection);
+  const projectsQuery = useMemoFirebase(() => {
+    if (!firestore || !userProfile) return null;
+    if (userProfile.role === 'manager') {
+      return collection(firestore, 'projects');
+    }
+    // For sales, we might want to query only their projects in the future.
+    // For now, filtering happens on the client.
+    return collection(firestore, 'projects');
+  }, [firestore, userProfile]);
+
+  const { data: allProjects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+
+  const projects = useMemo(() => {
+    if (!allProjects || !userProfile) return [];
+    if (userProfile.role === 'manager') {
+      return allProjects;
+    }
+    return allProjects.filter(p => p.assignedTo.id === userProfile.uid);
+  }, [allProjects, userProfile]);
+
 
   const handleLogin = async () => {
     if (!auth) return;
@@ -77,16 +95,7 @@ export default function Home() {
     });
   };
 
-
-  // Filter state
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filterAssignee, setFilterAssignee] = useState('all');
-  const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
-
   const handleNavigateToProject = (projectId: string) => {
-    setSearchQuery('');
-    setFilterAssignee('all');
-    setFilterPriority('all');
     setActiveTab('dashboard');
     setHighlightedProjectId(projectId);
     setTimeout(() => setHighlightedProjectId(null), 2000);
@@ -101,7 +110,8 @@ export default function Home() {
 
 
   const handleAddProject = async (newProjectData: Omit<Project, 'id'>) => {
-      if (!projectsCollection || !firestore) return;
+      if (!firestore) return;
+      const projectsCollection = collection(firestore, 'projects');
       try {
           const docRef = await addDocumentNonBlocking(projectsCollection, newProjectData);
           if (docRef) {
@@ -142,7 +152,7 @@ export default function Home() {
   
   const isLoading = isUserLoading || areProjectsLoading;
 
-  if (isLoading || !userProfile) {
+  if (isUserLoading || !userProfile) {
      return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -189,12 +199,6 @@ export default function Home() {
               onUpdateProject={handleUpdateProject}
               onAddProject={handleAddProject}
               highlightedProjectId={highlightedProjectId}
-              searchQuery={searchQuery}
-              setSearchQuery={setSearchQuery}
-              filterAssignee={filterAssignee}
-              setFilterAssignee={setFilterAssignee}
-              filterPriority={filterPriority}
-              setFilterPriority={setFilterPriority}
             />
           </TabsContent>
           {userProfile.role === 'manager' && (
