@@ -75,7 +75,6 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
     if (!assignedTo) return;
 
     const now = new Date();
-    const newProjectId = `proj-${Date.now()}`;
 
     const newProject: Omit<Project, 'id'> = {
       clientName: values.clientName,
@@ -97,16 +96,6 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
 
     onAddProject(newProject);
     
-    addNotification({
-        id: `new-proj-${newProjectId}`,
-        type: 'new_project',
-        message: `Nuevo proyecto '${newProject.quoteTitle}' para ${newProject.clientName} está listo para su revisión.`,
-        projectId: newProjectId,
-        requestor: assignedTo, 
-        date: now.toISOString(),
-        read: false,
-    });
-
     form.reset();
     onOpenChange(false);
   }

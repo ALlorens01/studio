@@ -60,6 +60,7 @@ import { useToast } from '@/hooks/use-toast';
 import { projects as initialProjects, users as initialUsers } from '@/lib/data';
 import type { Project, Status, User, Priority } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { addNotification } from '@/lib/notifications';
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
@@ -274,12 +275,23 @@ export default function ProjectDashboard({
     setSetPriorityModalOpen(false);
   };
 
-  const handleAddProject = (newProject: Omit<Project, 'id'>) => {
-    const projectWithId = { ...newProject, id: `proj-${Date.now()}` };
+  const handleAddProject = (newProjectData: Omit<Project, 'id'>) => {
+    const projectWithId = { ...newProjectData, id: `proj-${Date.now()}` };
     setProjects((prev) => [projectWithId, ...prev]);
+
+    addNotification({
+        id: `new-proj-${projectWithId.id}`,
+        type: 'new_project',
+        message: `Nuevo proyecto '${projectWithId.quoteTitle}' para ${projectWithId.clientName} está listo para su revisión.`,
+        projectId: projectWithId.id,
+        requestor: projectWithId.assignedTo, 
+        date: new Date().toISOString(),
+        read: false,
+    });
+
     toast({
       title: 'Proyecto Enviado a Revisión',
-      description: `${newProject.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
+      description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
     });
   };
 
