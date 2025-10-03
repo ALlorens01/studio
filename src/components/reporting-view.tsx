@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Card,
   CardContent,
@@ -41,11 +42,24 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
   const [projects] = useState<Project[]>(initialProjects);
   const [users] = useState<User[]>(initialUsers);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const previousUnreadCount = useRef(0);
+
+  const unreadSyncRequests = notifications.filter(n => !n.read && n.type === 'sync_request');
+  const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
+  const currentUnreadCount = unreadSyncRequests.length + unreadNewProjects.length;
 
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
     return () => sub.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (currentUnreadCount > previousUnreadCount.current) {
+      audioRef.current?.play().catch(error => console.error("Error playing sound:", error));
+    }
+    previousUnreadCount.current = currentUnreadCount;
+  }, [currentUnreadCount]);
 
   const salesReport = useMemo((): SalesReport[] => {
     return users.map(user => {
@@ -66,9 +80,6 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
     });
   }, [projects, users]);
 
-  const unreadSyncRequests = notifications.filter(n => !n.read && n.type === 'sync_request');
-  const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
-
 
   const handleMarkAsRead = (id: string) => {
     markNotificationAsRead(id);
@@ -81,6 +92,7 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
 
   return (
     <div className="space-y-8">
+      <audio ref={audioRef} src="https://assets.mixkit.co/sfx/preview/mixkit-software-interface-start-2574.mp3" preload="auto" />
       {unreadSyncRequests.length > 0 && (
           <Alert variant="destructive" className="bg-primary/10 border-primary/50 text-primary">
               <Bell className="h-4 w-4 !text-primary" />
