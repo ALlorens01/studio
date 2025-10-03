@@ -53,7 +53,7 @@ export default function AssertiveInterventionModal({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="border-red-500 bg-red-50 sm:max-w-lg flex flex-col"
+        className="border-red-500 bg-red-50 flex flex-col"
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogHeader>
@@ -62,7 +62,7 @@ export default function AssertiveInterventionModal({
             CRÍTICO: Envío de Cotización Vencido
           </DialogTitle>
           <DialogDescription className="text-red-700">
-            Para el proyecto: <span className="font-semibold">{project?.clientName}</span>. Se ha superado el límite de 24 horas.
+            Para el proyecto: <span className="font-semibold">{project?.clientName}</span>. Se ha superado el límite de 48 horas.
           </DialogDescription>
         </DialogHeader>
         <div className="py-4 space-y-4 text-red-900">

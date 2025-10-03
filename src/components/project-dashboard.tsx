@@ -192,7 +192,7 @@ export default function ProjectDashboard({
     if (!now) return [];
     return projects.filter(p =>
       (p.status === 'Quote Pending' || p.status === 'Quote in Progress') &&
-      differenceInHours(now, parseISO(p.creationDate)) > 24 &&
+      differenceInHours(now, parseISO(p.creationDate)) > 48 &&
       !p.managerFeedback
     );
   }, [projects, now]);
@@ -419,7 +419,7 @@ export default function ProjectDashboard({
     if (!now) return null;
     if (['Approved', 'Rejected', 'Closed', 'REVISION_GERENCIAL'].includes(project.status)) return null;
 
-    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
+    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 48) {
       const phraseIndex = project.id.length % motivationalPhrases.length;
       return motivationalPhrases[phraseIndex];
     }
@@ -455,10 +455,10 @@ export default function ProjectDashboard({
             <CardHeader>
               <CardTitle className="text-red-700 flex items-center gap-2">
                 <AlertCircle className="h-6 w-6" />
-                ACCIÓN URGENTE: Cotizaciones con más de 24 horas sin enviar
+                ACCIÓN URGENTE: Cotizaciones con más de 48 horas sin enviar
               </CardTitle>
               <CardDescription className="text-red-600">
-                Los siguientes proyectos han excedido el límite de 24 horas para el envío de cotizaciones. Se requiere acción inmediata.
+                Los siguientes proyectos han excedido el límite de 48 horas para el envío de cotizaciones. Se requiere acción inmediata.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -561,7 +561,7 @@ export default function ProjectDashboard({
             </TableHeader>
             <TableBody>
               {filteredProjects.map((project) => {
-                const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 24 && !project.managerFeedback;
+                const isOverdue = (project.status === 'Quote Pending' || project.status === 'Quote in Progress') && differenceInHours(now, parseISO(project.creationDate)) > 48 && !project.managerFeedback;
                 const followUpPrompt = getFollowUpPrompt(project);
 
                 const isStatusChangeDisabled = (newStatus: Status) => {
