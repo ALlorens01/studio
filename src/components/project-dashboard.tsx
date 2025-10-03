@@ -431,7 +431,7 @@ export default function ProjectDashboard({
 
     if (['Approved', 'Rejected', 'Closed', 'REVISION_GERENCIAL'].includes(project.status)) return false;
 
-    if (project.status === 'Quote Sent' && differenceInDays(now, parseISO(project.lastInteractionDate)) > 7) {
+    if (project.status === 'Quote Sent' && differenceInDays(now, parseISO(project.lastInteractionDate)) > 2) {
       return true;
     }
 
@@ -738,3 +738,5 @@ export default function ProjectDashboard({
     </>
   );
 }
+
+    
