@@ -24,7 +24,7 @@ import { isThisMonth, parseISO, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, FilePlus, Eye } from 'lucide-react';
+import { Bell, FilePlus, Eye, AlertOctagon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 type SalesReport = {
@@ -45,14 +45,21 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
   const audioRef = useRef<HTMLAudioElement>(null);
   const previousUnreadCount = useRef(0);
 
-  const unreadSyncRequests = notifications.filter(n => !n.read && n.type === 'sync_request');
-  const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
-  const currentUnreadCount = unreadSyncRequests.length + unreadNewProjects.length;
-
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
     return () => sub.unsubscribe();
   }, []);
+
+  const projectsForReview = useMemo(() => {
+      return projects
+        .filter(p => p.status === 'REVISION_GERENCIAL')
+        .sort((a, b) => parseISO(b.creationDate).getTime() - parseISO(a.creationDate).getTime());
+  }, [projects]);
+  
+  const unreadSyncRequests = notifications.filter(n => !n.read && n.type === 'sync_request');
+  const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
+  const currentUnreadCount = unreadSyncRequests.length + unreadNewProjects.length;
+
 
   useEffect(() => {
     if (currentUnreadCount > previousUnreadCount.current) {
@@ -93,6 +100,38 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
   return (
     <div className="space-y-8">
       <audio ref={audioRef} src="https://assets.mixkit.co/sfx/preview/mixkit-software-interface-start-2574.mp3" preload="auto" />
+      
+       <Card className="border-orange-500 bg-orange-50">
+        <CardHeader>
+          <CardTitle className="font-headline text-3xl text-orange-800 flex items-center gap-3"><AlertOctagon /> Cola de Revisión Gerencial</CardTitle>
+          <CardDescription className="text-orange-700">
+            Los siguientes proyectos requieren su revisión para asignar una prioridad y continuar con el proceso de cotización.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+            {projectsForReview.length > 0 ? (
+                 <div className="space-y-4">
+                      {projectsForReview.map(project => (
+                          <div key={project.id} className="flex items-center justify-between p-3 bg-orange-100/70 rounded-lg">
+                              <div>
+                                  <p className="font-semibold text-orange-900">{project.quoteTitle}</p>
+                                  <p className="text-sm text-orange-800">
+                                      {project.clientName} - Asignado a {project.assignedTo.name} - Creado {formatDistanceToNow(parseISO(project.creationDate), { addSuffix: true, locale: es })}
+                                  </p>
+                              </div>
+                               <Button onClick={() => onNavigateToProject(project.id)} variant="outline" className="bg-orange-100 border-orange-500 text-orange-600 hover:bg-orange-200/50">
+                                <Eye className="mr-2 h-4 w-4" />
+                                Revisar y Asignar Prioridad
+                              </Button>
+                          </div>
+                      ))}
+                  </div>
+            ) : (
+                <p className="text-center text-muted-foreground py-4">No hay proyectos pendientes de revisión.</p>
+            )}
+        </CardContent>
+      </Card>
+
       {unreadSyncRequests.length > 0 && (
           <Alert variant="destructive" className="bg-primary/10 border-primary/50 text-primary">
               <Bell className="h-4 w-4 !text-primary" />
@@ -118,7 +157,7 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
       {unreadNewProjects.length > 0 && (
           <Alert className="bg-blue-50 border-blue-200">
               <FilePlus className="h-4 w-4 !text-blue-600" />
-              <AlertTitle className="font-headline text-lg text-blue-700">Nuevos Proyectos Requieren Prioridad</AlertTitle>
+              <AlertTitle className="font-headline text-lg text-blue-700">Notificaciones de Proyectos</AlertTitle>
               <AlertDescription>
                   <div className="space-y-4 mt-2">
                       {unreadNewProjects.map(notification => (
@@ -142,7 +181,7 @@ export default function ReportingView({ onNavigateToProject }: ReportingViewProp
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-headline text-3xl">Vista de Informes del Gerente</CardTitle>
+          <CardTitle className="font-headline text-3xl">Informe de Rendimiento de Ventas</CardTitle>
           <CardDescription>
             Métricas clave de rendimiento para cada vendedor.
           </CardDescription>

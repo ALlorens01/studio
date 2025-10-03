@@ -44,6 +44,7 @@ import {
   FileUp,
   Gavel,
   MessageSquareWarning,
+  Star,
 } from 'lucide-react';
 import {
   format,
@@ -69,6 +70,7 @@ import ReassignProjectsDialog from './reassign-projects-dialog';
 import SetPriorityModal from './set-priority-modal';
 
 const statusTranslations: { [key in Status]: string } = {
+  'REVISION_GERENCIAL': 'Revisión Gerencial',
   'Quote Pending': 'Cotización Pendiente',
   'Quote in Progress': 'Cotización en Progreso',
   'Quote Sent': 'Cotización Enviada',
@@ -83,10 +85,11 @@ const priorityTranslations: { [key in Priority]: string } = {
   High: 'Alta',
   Medium: 'Media',
   Low: 'Baja',
-  Pending: 'Pendiente de Asignar',
+  Pending: 'Pendiente',
 };
 
 const statusStyles: { [key in Status]: string } = {
+  'REVISION_GERENCIAL': 'bg-orange-200 text-orange-800',
   'Quote Pending': 'bg-gray-200 text-gray-800',
   'Quote in Progress': 'bg-blue-200 text-blue-800',
   'Quote Sent': 'bg-indigo-200 text-indigo-800',
@@ -147,11 +150,10 @@ export default function ProjectDashboard({
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
 
   useEffect(() => {
-    // Set initial date on client-side only to avoid hydration mismatch
     setNow(new Date());
     const timer = setInterval(() => {
       setNow(new Date());
-    }, 60000); // Update every minute to re-evaluate time-based conditions
+    }, 60000); 
     return () => clearInterval(timer);
   }, []);
 
@@ -222,6 +224,16 @@ export default function ProjectDashboard({
       'On Hold',
       'Closed',
     ].includes(newStatus);
+    
+    if (project.status === 'REVISION_GERENCIAL') {
+        toast({
+            variant: "destructive",
+            title: "Acción no permitida",
+            description: "Este proyecto debe ser aprobado por un gerente a través de la vista de informes.",
+        });
+        return;
+    }
+
 
     if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
       // Allow moving to 'In Progress' without any checks
@@ -244,7 +256,6 @@ export default function ProjectDashboard({
       }
     }
 
-    const quoteSentDate = newStatus === 'Quote Sent' ? new Date().toISOString() : project.quoteSentDate;
     handleUpdateProject({ ...project, status: newStatus, lastInteractionDate: new Date().toISOString() });
     toast({
       title: 'Estado Actualizado',
@@ -255,10 +266,10 @@ export default function ProjectDashboard({
   const handlePriorityChange = (projectId: string, newPriority: Priority) => {
     const project = projects.find(p => p.id === projectId);
     if (!project) return;
-    handleUpdateProject({ ...project, priority: newPriority });
+    handleUpdateProject({ ...project, priority: newPriority, status: 'Quote Pending' });
     toast({
       title: 'Prioridad Actualizada',
-      description: `La prioridad de ${project.clientName} cambió a ${priorityTranslations[newPriority]}.`,
+      description: `La prioridad de ${project.clientName} cambió a ${priorityTranslations[newPriority]}. El estado se ha actualizado a 'Cotización Pendiente'.`,
     });
     setSetPriorityModalOpen(false);
   };
@@ -267,8 +278,8 @@ export default function ProjectDashboard({
     const projectWithId = { ...newProject, id: `proj-${Date.now()}` };
     setProjects((prev) => [projectWithId, ...prev]);
     toast({
-      title: 'Proyecto Añadido',
-      description: `${newProject.clientName} ha sido añadido exitosamente.`,
+      title: 'Proyecto Enviado a Revisión',
+      description: `${newProject.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
     });
   };
 
@@ -304,8 +315,18 @@ export default function ProjectDashboard({
   };
   
   const handleSetPriorityClick = (project: Project) => {
-    setSelectedProject(project);
-    setSetPriorityModalOpen(true);
+    // This action should be reserved for managers, typically from the reporting view
+    // We'll simulate manager-only access here by allowing it on pending priority
+    if (project.status === 'REVISION_GERENCIAL' || project.priority === 'Pending') {
+      setSelectedProject(project);
+      setSetPriorityModalOpen(true);
+    } else {
+        toast({
+            variant: "destructive",
+            title: "Acción no permitida",
+            description: "La prioridad solo puede ser asignada por un gerente en la etapa de revisión.",
+        });
+    }
   };
 
   const handleApproveQuote = (projectId: string) => {
@@ -384,10 +405,9 @@ export default function ProjectDashboard({
 
   const getFollowUpPrompt = (project: Project) => {
     if (!now) return null;
-    if (['Approved', 'Rejected', 'Closed'].includes(project.status)) return null;
+    if (['Approved', 'Rejected', 'Closed', 'REVISION_GERENCIAL'].includes(project.status)) return null;
 
     if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 24) {
-      // Use a deterministic way to pick a phrase to avoid hydration mismatches
       const phraseIndex = project.id.length % motivationalPhrases.length;
       return motivationalPhrases[phraseIndex];
     }
@@ -397,15 +417,12 @@ export default function ProjectDashboard({
   const getNeedsAttention = (project: Project) => {
     if (!now) return false;
 
-    // Ignore closed projects
-    if (['Approved', 'Rejected', 'Closed'].includes(project.status)) return false;
+    if (['Approved', 'Rejected', 'Closed', 'REVISION_GERENCIAL'].includes(project.status)) return false;
 
-    // Condition 1: Quote has been sent and over a week has passed
     if (project.status === 'Quote Sent' && differenceInDays(now, parseISO(project.lastInteractionDate)) > 7) {
       return true;
     }
 
-    // Condition 2: Deadline is approaching (less than 5 days away)
     const daysToDeadline = differenceInDays(parseISO(project.deadline), now);
     if (daysToDeadline < 5 && daysToDeadline >= 0) {
       return true;
@@ -415,7 +432,7 @@ export default function ProjectDashboard({
   };
 
   if (!now) {
-    return null; // or a loading skeleton
+    return null;
   }
 
   return (
@@ -536,22 +553,11 @@ export default function ProjectDashboard({
                 const followUpPrompt = getFollowUpPrompt(project);
 
                 const isStatusChangeDisabled = (newStatus: Status) => {
-                  if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') {
-                    return false;
-                  }
-
-                  const isAdvancingToSentOrBeyond = [
-                    'Quote Sent',
-                    'Follow-up in Progress',
-                    'Approved',
-                    'Rejected',
-                    'On Hold',
-                    'Closed',
-                  ].includes(newStatus);
-
-                  if (isAdvancingToSentOrBeyond && (!project.quoteUploaded || !project.quoteApproved)) {
-                    return true;
-                  }
+                  if (project.status === 'REVISION_GERENCIAL') return true;
+                  if (newStatus === 'Quote in Progress' && project.status === 'Quote Pending') return false;
+                  
+                  const isAdvancingToSentOrBeyond = ['Quote Sent', 'Follow-up in Progress', 'Approved', 'Rejected', 'On Hold', 'Closed'].includes(newStatus);
+                  if (isAdvancingToSentOrBeyond && (!project.quoteUploaded || !project.quoteApproved)) return true;
 
                   return false;
                 };
@@ -562,6 +568,9 @@ export default function ProjectDashboard({
                   }
                   if (!project.quoteUploaded) {
                     return 'Cargue la cotización para continuar.';
+                  }
+                   if (project.status === 'REVISION_GERENCIAL') {
+                    return 'Manager action required in Reporting View.';
                   }
                   return '';
                 }
@@ -575,7 +584,8 @@ export default function ProjectDashboard({
                     className={cn(
                       isOverdue ? 'bg-red-50' : '',
                       project.managerFeedback ? 'bg-yellow-50' : '',
-                      isHighlighted ? 'bg-blue-100/70 animate-pulse-once' : ''
+                      isHighlighted ? 'bg-blue-100/70 animate-pulse-once' : '',
+                      project.status === 'REVISION_GERENCIAL' ? 'bg-orange-50' : ''
                     )}
                   >
                     <TableCell className="font-medium">
@@ -604,6 +614,7 @@ export default function ProjectDashboard({
                       <Select
                         value={project.status}
                         onValueChange={(value: Status) => handleStatusChange(project, value)}
+                        disabled={project.status === 'REVISION_GERENCIAL'}
                       >
                           <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent disabled:opacity-50 disabled:cursor-not-allowed">
                               <SelectValue>
@@ -623,7 +634,7 @@ export default function ProjectDashboard({
                           </SelectContent>
                       </Select>
                       {getTooltipContent() && (
-                          <div className="text-xs text-muted-foreground mt-1">
+                          <div className="text-xs text-muted-foreground mt-1 max-w-[150px]">
                             {getTooltipContent()}
                           </div>
                         )}
@@ -634,9 +645,9 @@ export default function ProjectDashboard({
                       </div>
                     </TableCell>
                      <TableCell>
-                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left" disabled={project.priority === 'Pending' && project.status !== 'Quote Pending'}>
-                        <Badge variant="outline" className={cn(priorityStyles[project.priority], "cursor-pointer hover:bg-muted/50 w-full justify-center")}>
-                          {priorityTranslations[project.priority]}
+                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left" disabled={project.status !== 'REVISION_GERENCIAL' && project.priority !== 'Pending'}>
+                        <Badge variant="outline" className={cn(priorityStyles[project.priority], "cursor-pointer hover:bg-muted/50 w-full justify-center disabled:cursor-not-allowed disabled:opacity-60")}>
+                           {project.status === 'REVISION_GERENCIAL' ? <Star className="h-3 w-3 mr-1"/> : null} {priorityTranslations[project.priority]}
                         </Badge>
                       </button>
                     </TableCell>
@@ -646,7 +657,7 @@ export default function ProjectDashboard({
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        {project.quoteUploaded && !project.quoteApproved && (
+                        {project.quoteUploaded && !project.quoteApproved && project.status !== 'REVISION_GERENCIAL' && (
                            <Button variant="ghost" size="icon" onClick={() => handleReviewQuoteClick(project)} title="Revisar Cotización">
                              <Gavel className={cn("h-5 w-5", project.managerFeedback ? "text-yellow-600" : "text-blue-600")} />
                              <span className="sr-only">Revisar Cotización</span>
@@ -672,7 +683,7 @@ export default function ProjectDashboard({
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => handleSimulateUpload(project)} disabled={project.quoteUploaded && !project.managerFeedback}>
+                            <DropdownMenuItem onClick={() => handleSimulateUpload(project)} disabled={project.quoteUploaded && !project.managerFeedback || project.status === 'REVISION_GERENCIAL'}>
                               <FileUp className="mr-2 h-4 w-4" />
                               Cargar Cotización
                             </DropdownMenuItem>
@@ -715,5 +726,3 @@ export default function ProjectDashboard({
     </>
   );
 }
-
-    

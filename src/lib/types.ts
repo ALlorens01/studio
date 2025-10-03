@@ -1,4 +1,5 @@
 export type Status =
+  | 'REVISION_GERENCIAL'
   | 'Quote Pending'
   | 'Quote in Progress'
   | 'Quote Sent'

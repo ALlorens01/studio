@@ -49,7 +49,7 @@ export const projects: Project[] = [
     clientName: 'NextGen Retail',
     quoteTitle: 'E-commerce Analytics Suite',
     assignedTo: users[0],
-    status: 'Quote Pending',
+    status: 'REVISION_GERENCIAL',
     deadline: formatISO(addDays(new Date(), 45)),
     estimatedValue: 50000,
     priority: 'Pending',
@@ -58,7 +58,7 @@ export const projects: Project[] = [
     lastInteractionDate: formatISO(subDays(new Date(), 1)),
     last3Interactions: 'First meeting on 10/25. They are evaluating vendors.',
     projectDetails: 'Standard implementation of our e-commerce analytics suite.',
-    creationDate: formatISO(subDays(new Date(), 2)), // Over 24 hours
+    creationDate: formatISO(subDays(new Date(), 2)),
     clientProfile: 'NextGen Retail is a fast-growing e-commerce startup. The founder, Emily White, is the primary contact.',
   },
   {

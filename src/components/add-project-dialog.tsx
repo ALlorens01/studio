@@ -83,28 +83,26 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
       assignedTo,
       deadline: formatISO(values.deadline),
       estimatedValue: values.estimatedValue,
-      priority: 'Pending', // Default priority, manager will change it
-      status: 'Quote Pending',
+      priority: 'Pending', 
+      status: 'REVISION_GERENCIAL',
       quoteUploaded: !!values.quoteFile?.[0]?.name,
       quoteFileName: values.quoteFile?.[0]?.name,
       quoteApproved: false,
       lastInteractionDate: formatISO(now),
       creationDate: formatISO(now),
       last3Interactions: values.last3Interactions || 'Contacto inicial.',
-      // Mock AI-related fields
       clientProfile: `Perfil del cliente para ${values.clientName}.`,
       projectDetails: `Nuevo proyecto para ${values.clientName} con una cotización de $${values.estimatedValue}.`,
     };
 
     onAddProject(newProject);
     
-    // Notify manager
     addNotification({
         id: `new-proj-${newProjectId}`,
         type: 'new_project',
-        message: `Nuevo proyecto creado: ${newProject.clientName}. Por favor, asigne una prioridad.`,
+        message: `Nuevo proyecto '${newProject.quoteTitle}' para ${newProject.clientName} está listo para su revisión.`,
         projectId: newProjectId,
-        requestor: assignedTo, // The user who created the project
+        requestor: assignedTo, 
         date: now.toISOString(),
         read: false,
     });
@@ -119,7 +117,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
         <DialogHeader>
           <DialogTitle className="font-headline">Añadir Nuevo Proyecto</DialogTitle>
           <DialogDescription>
-            Rellene los detalles a continuación para crear un nuevo proyecto de ventas. La prioridad será asignada por un gerente.
+            Rellene los detalles a continuación para crear un nuevo proyecto de ventas. El proyecto será enviado a revisión gerencial.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -236,7 +234,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               name="last3Interactions"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Últimas 3 Interacciones</FormLabel>
+                  <FormLabel>Últimas Interacciones Clave</FormLabel>
                   <FormControl>
                     <Textarea placeholder="Ej: 'Llamada 10/10, se dejó VM'" {...field} />
                   </FormControl>
@@ -249,7 +247,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               name="quoteFile"
               render={({ field }) => (
                   <FormItem>
-                  <FormLabel>Adjuntar Cotización (PDF)</FormLabel>
+                  <FormLabel>Adjuntar Cotización (Opcional)</FormLabel>
                   <FormControl>
                       <Input type="file" accept=".pdf" onChange={(e) => field.onChange(e.target.files)} />
                   </FormControl>
@@ -258,7 +256,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
               )}
             />
             <DialogFooter>
-              <Button type="submit">Crear Proyecto</Button>
+              <Button type="submit">Enviar a Revisión</Button>
             </DialogFooter>
           </form>
         </Form>

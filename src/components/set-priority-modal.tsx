@@ -26,7 +26,7 @@ const priorityTranslations: { [key in Priority]: string } = {
   High: 'Alta',
   Medium: 'Media',
   Low: 'Baja',
-  Pending: 'Pendiente de Asignar',
+  Pending: 'Pendiente',
 };
 
 export default function SetPriorityModal({
@@ -48,10 +48,10 @@ export default function SetPriorityModal({
         <DialogHeader>
           <DialogTitle className="font-headline text-2xl flex items-center gap-2">
             <Star className="text-primary" />
-            Asignar Prioridad Estratégica
+            Asignar Prioridad y Aprobar
           </DialogTitle>
           <DialogDescription>
-            Revise los detalles y asigne una prioridad al proyecto.
+            Revise los detalles y asigne una prioridad para mover el proyecto a 'Cotización Pendiente'.
           </DialogDescription>
         </DialogHeader>
         {project && (
@@ -88,5 +88,3 @@ export default function SetPriorityModal({
     </Dialog>
   );
 }
-
-    
