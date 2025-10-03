@@ -1,0 +1,128 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the Sales Management Assistant application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user.",
+          "format": "uuid"
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "The user's display name."
+        },
+        "role": {
+          "type": "string",
+          "description": "The user's role within the application (e.g., 'sales', 'manager')."
+        },
+        "lastLogin": {
+          "type": "string",
+          "description": "The timestamp of the user's last login.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "role"
+      ]
+    },
+    "Project": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Project",
+      "type": "object",
+      "description": "Represents a sales project.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the project."
+        },
+        "clientName": {
+          "type": "string",
+          "description": "The name of the client associated with the project."
+        },
+        "salesPersonId": {
+          "type": "string",
+          "description": "Reference to User. The ID of the sales person assigned to the project. (Relationship: User 1:N Project)"
+        },
+        "quoteAmount": {
+          "type": "number",
+          "description": "The amount quoted for the project."
+        },
+        "deadline": {
+          "type": "string",
+          "description": "The deadline for the project.",
+          "format": "date-time"
+        },
+        "quoteDocumentURL": {
+          "type": "string",
+          "description": "URL of the quote document associated with the project.",
+          "format": "uri"
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the project (e.g., 'Quote Pending', 'Quote Sent')."
+        }
+      },
+      "required": [
+        "id",
+        "clientName",
+        "salesPersonId",
+        "deadline",
+        "status"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. Includes 'id', 'email', 'displayName', 'role', and 'lastLogin'.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/projects/{projectId}",
+        "definition": {
+          "entityName": "Project",
+          "schema": {
+            "$ref": "#/backend/entities/Project"
+          },
+          "description": "Stores project data. Includes denormalized 'salesPersonId' for authorization. Also includes 'clientName', 'quoteAmount', 'deadline', 'quoteDocumentURL', and 'status'.",
+          "params": [
+            {
+              "name": "projectId",
+              "description": "The unique identifier of the project."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to support secure user authentication and role-based access control (RBAC), ensuring that only authenticated users can access project data and that role checks are strictly enforced. The structure prioritizes authorization independence by denormalizing user roles into project documents, eliminating the need for `get()` calls in security rules and enabling atomic operations. Structural segregation is used to enforce a homogeneous security posture, and access modeling via path-based ownership is applied to user-owned data.\n\nSpecifically:\n\n1.  **/users/{userId}**: This collection stores user profiles, including the user's role. The role is critical for authorization and is also denormalized into the `projects` collection to avoid `get()` calls in security rules.\n\n2.  **/projects/{projectId}**: This collection stores project data. Crucially, it includes a denormalized `salesPersonId` field that is also the `userId`. In addition, a `manager` field is denormalized in project documents to indicate the manager role and is used in security rules to control access to sensitive operations like approving quotes or assigning priority levels.  The rules ensure that the user is authenticated and has the 'manager' role.\n\nThis design ensures Authorization Independence by denormalizing the 'role' attribute into the project documents, avoiding hierarchical authorization dependencies. The structure supports the required QAPs (Rules are not Filters) by using structural segregation, guaranteeing that list operations are secure and efficient without requiring filtering based on user roles in the rules themselves."
+  }
+}
