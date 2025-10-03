@@ -419,7 +419,7 @@ export default function ProjectDashboard({
     if (!now) return null;
     if (['Approved', 'Rejected', 'Closed', 'REVISION_GERENCIAL'].includes(project.status)) return null;
 
-    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 48) {
+    if (differenceInHours(now, parseISO(project.lastInteractionDate)) > 96) {
       const phraseIndex = project.id.length % motivationalPhrases.length;
       return motivationalPhrases[phraseIndex];
     }
@@ -739,4 +739,5 @@ export default function ProjectDashboard({
   );
 }
 
+    
     
