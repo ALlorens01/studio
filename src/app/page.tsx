@@ -32,19 +32,22 @@ export default function Home() {
   const isManager = userProfile?.role === 'manager';
 
   const projectsQuery = useMemoFirebase(() => {
+    // Wait until we have the firestore instance and the user's role.
     if (!firestore || !userProfile?.role) {
       return null;
     }
 
-    if (isManager) {
+    if (userProfile.role === 'manager') {
+      // Managers can see all projects.
       return collection(firestore, 'projects');
     } else {
+      // Sales users can only see projects assigned to them.
       return query(
         collection(firestore, 'projects'),
         where('assignedTo.id', '==', userProfile.uid)
       );
     }
-  }, [firestore, userProfile?.role, userProfile?.uid, isManager]);
+  }, [firestore, userProfile?.role, userProfile?.uid]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
@@ -205,5 +208,3 @@ export default function Home() {
     </div>
   );
 }
-
-    
