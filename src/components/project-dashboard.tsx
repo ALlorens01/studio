@@ -61,9 +61,6 @@ import { useToast } from '@/hooks/use-toast';
 
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
-
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
@@ -71,7 +68,6 @@ import StagnationAuditModal from './stagnation-audit-modal';
 import ReviewQuoteModal from './review-quote-modal';
 import SetPriorityModal from './set-priority-modal';
 import LossAuditModal from './loss-audit-modal';
-import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 const statusTranslations: { [key in Status]: string } = {
   'REVISION_GERENCIAL': 'Revisión Gerencial',
@@ -125,6 +121,8 @@ type ProjectDashboardProps = {
   onUpdateProject: (project: Partial<Project> & { id: string }) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   highlightedProjectId: string | null;
+  salesTeam: User[];
+  areUsersLoading: boolean;
 };
 
 export default function ProjectDashboard({
@@ -133,8 +131,9 @@ export default function ProjectDashboard({
   onUpdateProject,
   onAddProject,
   highlightedProjectId,
+  salesTeam,
+  areUsersLoading,
 }: ProjectDashboardProps) {
-  const firestore = useFirestore();
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isStagnationModalOpen, setStagnationModalOpen] = useState(false);
@@ -144,36 +143,12 @@ export default function ProjectDashboard({
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   
-  // Filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAssignee, setFilterAssignee] = useState('all');
   const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
-
-  const usersQuery = useMemoFirebase(() => {
-    // THIS IS NOW SAFE: it's only called if the user is a manager.
-    if (firestore && isManager) {
-      return collection(firestore, 'users');
-    }
-    return null;
-  }, [firestore, isManager]);
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    // For sales users, the sales team is just themselves.
-    return [{
-      id: currentUserProfile.uid,
-      name: currentUserProfile.displayName,
-      avatarUrl: currentUserProfile.photoURL,
-    }];
-  }, [isManager, usersData, currentUserProfile]);
 
   useEffect(() => {
     setNow(new Date());
@@ -723,13 +698,15 @@ export default function ProjectDashboard({
           onOpenChange={setAddDialogOpen} 
           onAddProject={onAddProject} 
           currentUserProfile={currentUserProfile}
+          salesTeam={salesTeam}
+          areUsersLoading={areUsersLoading}
         />
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <StagnationAuditModal open={isStagnationModalOpen} onOpenChange={setStagnationModalOpen} project={selectedProject} onSave={handleSaveAuditLog} />}
       {selectedProject && isManager && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
       {selectedProject && isManager && <SetPriorityModal open={isSetPriorityModalOpen} onOpenChange={setSetPriorityModalOpen} project={selectedProject} onSetPriority={handlePriorityChange} />}
-      {selectedProject && <LossAuditModal open={isLossAuditModalOpen} onOpenChange={setLossAuditModalOpen} project={selectedProject} onSave={handleSaveLossAudit} />}
+      {selectedProject && <LossAuditModal open={isLossAuditModalOpen} onOpenChange={setLossAuditModalOpen} project={selectedSproject} onSave={handleSaveLossAudit} />}
     </>
   );
 }

@@ -12,7 +12,7 @@ import AppHeader from '@/components/app-header';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile } from '@/lib/types';
+import type { Project, UserProfile, User } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -29,22 +29,46 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
-  const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile || !userProfile.role) return null; // Wait for profile AND role
+  const isManager = userProfile?.role === 'manager';
 
-    if (userProfile.role === 'manager') {
-      // Managers can see all projects
+  const projectsQuery = useMemoFirebase(() => {
+    if (!firestore || !userProfile || !userProfile.role) return null;
+
+    if (isManager) {
       return collection(firestore, 'projects');
     } else {
-      // Sales users can only see projects assigned to them
       return query(
         collection(firestore, 'projects'),
         where('assignedTo.id', '==', userProfile.uid)
       );
     }
-  }, [firestore, userProfile]);
+  }, [firestore, userProfile, isManager]);
+
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    if (userProfile) {
+        return [{
+          id: userProfile.uid,
+          name: userProfile.displayName,
+          avatarUrl: userProfile.photoURL,
+        }];
+    }
+    return [];
+  }, [isManager, usersData, userProfile]);
 
 
   const handleLogin = async () => {
@@ -133,8 +157,7 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  // This is the definitive loading gate. Nothing renders until we know who the user is, have their role, and have their initial data.
-  const isLoading = isUserLoading || !userProfile || !userProfile.role || areProjectsLoading;
+  const isLoading = isUserLoading || !userProfile || !userProfile.role || areProjectsLoading || (isManager && areUsersLoading);
 
   if (isUserLoading || !userProfile) {
      return (
@@ -191,6 +214,8 @@ export default function Home() {
               onUpdateProject={handleUpdateProject}
               onAddProject={handleAddProject}
               highlightedProjectId={highlightedProjectId}
+              salesTeam={salesTeam}
+              areUsersLoading={areUsersLoading}
             />
           </TabsContent>
           {userProfile.role === 'manager' && (
@@ -206,5 +231,3 @@ export default function Home() {
     </div>
   );
 }
-
-    

@@ -42,8 +42,6 @@ import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
 import { useEffect, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
 
 
 const formSchema = z.object({
@@ -61,9 +59,11 @@ type AddProjectDialogProps = {
   onOpenChange: (open: boolean) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   currentUserProfile: UserProfile;
+  salesTeam: User[];
+  areUsersLoading: boolean;
 };
 
-export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile }: AddProjectDialogProps) {
+export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile, salesTeam, areUsersLoading }: AddProjectDialogProps) {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -75,25 +75,6 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
   });
 
   const isManager = currentUserProfile.role === 'manager';
-  const firestore = useFirestore();
-
-  const usersQuery = useMemoFirebase(() => {
-    // Fetch users only if the dialog is open and the user is a manager.
-    if (firestore && isManager && open) {
-      return collection(firestore, 'users');
-    }
-    return null;
-  }, [firestore, isManager, open]);
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    return [];
-  }, [isManager, usersData]);
 
   useEffect(() => {
     if (open) {
@@ -106,13 +87,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
 
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    const allAvailableUsers = isManager ? salesTeam : [{
-        id: currentUserProfile.uid,
-        name: currentUserProfile.displayName,
-        avatarUrl: currentUserProfile.photoURL,
-    }];
-    
-    const assignedToUser = allAvailableUsers.find(u => u.id === values.assignedToId);
+    const assignedToUser = salesTeam.find(u => u.id === values.assignedToId);
     
     if (!assignedToUser) {
         console.error("Selected salesperson not found.");
