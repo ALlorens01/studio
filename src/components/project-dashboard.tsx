@@ -151,10 +151,11 @@ export default function ProjectDashboard({
   const firestore = useFirestore();
 
   const usersQuery = useMemoFirebase(() => {
+    // This query is ONLY for managers.
     if (firestore && isManager) {
       return collection(firestore, 'users');
     }
-    return null;
+    return null; // Return null for non-managers
   }, [firestore, isManager]);
 
   const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
@@ -165,6 +166,7 @@ export default function ProjectDashboard({
         .filter(u => u.role === 'sales')
         .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
+    // For sales people, the salesTeam only contains themselves.
     if (!isManager && currentUserProfile) {
         return [{
           id: currentUserProfile.uid,
