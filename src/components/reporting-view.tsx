@@ -25,39 +25,18 @@ import { notificationsStore, markNotificationAsRead } from '@/lib/notifications'
 import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
-
 
 type ReportingViewProps = {
   projects: Project[];
   onNavigateToProject: (projectId: string) => void;
+  salesTeam: User[];
+  areUsersLoading: boolean;
 };
 
 
-export default function ReportingView({ projects, onNavigateToProject }: ReportingViewProps) {
+export default function ReportingView({ projects, onNavigateToProject, salesTeam, areUsersLoading }: ReportingViewProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const firestore = useFirestore();
-
-  const usersQuery = useMemoFirebase(() => {
-    if (firestore) {
-      return collection(firestore, 'users');
-    }
-    return null;
-  }, [firestore]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const salesTeam = useMemo((): User[] => {
-    if (usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    return [];
-  }, [usersData]);
-
-
+  
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
     return () => sub.unsubscribe();

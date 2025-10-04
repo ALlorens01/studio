@@ -58,10 +58,6 @@ import {
 } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
-
-
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -124,6 +120,8 @@ type ProjectDashboardProps = {
   onUpdateProject: (project: Partial<Project> & { id: string }) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   highlightedProjectId: string | null;
+  salesTeam: User[];
+  areUsersLoading: boolean;
 };
 
 export default function ProjectDashboard({
@@ -132,6 +130,8 @@ export default function ProjectDashboard({
   onUpdateProject,
   onAddProject,
   highlightedProjectId,
+  salesTeam,
+  areUsersLoading,
 }: ProjectDashboardProps) {
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
@@ -148,34 +148,6 @@ export default function ProjectDashboard({
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
-  const firestore = useFirestore();
-
-  const usersQuery = useMemoFirebase(() => {
-    // This query is ONLY for managers.
-    if (firestore && isManager) {
-      return collection(firestore, 'users');
-    }
-    return null; // Return null for non-managers
-  }, [firestore, isManager]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    // For sales people, the salesTeam only contains themselves.
-    if (!isManager && currentUserProfile) {
-        return [{
-          id: currentUserProfile.uid,
-          name: currentUserProfile.displayName,
-          avatarUrl: currentUserProfile.photoURL,
-        }];
-    }
-    return [];
-  }, [isManager, usersData, currentUserProfile]);
 
   useEffect(() => {
     setNow(new Date());

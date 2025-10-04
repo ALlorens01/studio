@@ -12,7 +12,7 @@ import AppHeader from '@/components/app-header';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile } from '@/lib/types';
+import type { Project, UserProfile, User } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -45,6 +45,33 @@ export default function Home() {
   }, [firestore, userProfile?.role, userProfile?.uid, isManager]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+
+  const usersQuery = useMemoFirebase(() => {
+    // This query is ONLY for managers.
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null; // Return null for non-managers
+  }, [firestore, isManager]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    // For sales people, the salesTeam only contains themselves.
+    if (!isManager && userProfile) {
+        return [{
+          id: userProfile.uid,
+          name: userProfile.displayName,
+          avatarUrl: userProfile.photoURL,
+        }];
+    }
+    return [];
+  }, [isManager, usersData, userProfile]);
 
   const handleLogin = async () => {
     if (!auth) return;
@@ -132,9 +159,7 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  const isLoading = isUserLoading || !userProfile?.role || areProjectsLoading;
-
-  if (isUserLoading || !userProfile) {
+  if (isUserLoading) {
      return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -161,11 +186,11 @@ export default function Home() {
     );
   }
   
-  if (!userProfile.role) {
+  if (!userProfile?.role) {
     return <RoleSelectionModal onSelectRole={handleSetRole} />;
   }
 
-  if (isLoading) {
+  if (areProjectsLoading || (isManager && areUsersLoading)) {
     return (
      <div className="flex h-screen items-center justify-center">
        <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -189,6 +214,8 @@ export default function Home() {
               onUpdateProject={handleUpdateProject}
               onAddProject={handleAddProject}
               highlightedProjectId={highlightedProjectId}
+              salesTeam={salesTeam}
+              areUsersLoading={areUsersLoading}
             />
           </TabsContent>
           {isManager && (
@@ -196,6 +223,8 @@ export default function Home() {
               <ReportingView 
                 projects={projects || []}
                 onNavigateToProject={handleNavigateToProject}
+                salesTeam={salesTeam}
+                areUsersLoading={areUsersLoading}
               />
             </TabsContent>
           )}
@@ -204,4 +233,3 @@ export default function Home() {
     </div>
   );
 }
-
