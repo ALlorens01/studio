@@ -27,6 +27,8 @@ import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-reac
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFirestore, useCollection } from '@/firebase';
 import { collection, query, where, getDocs } from 'firebase/firestore';
+import { FirestorePermissionError } from '@/firebase/errors';
+import { errorEmitter } from '@/firebase/error-emitter';
 
 
 type ReportingViewProps = {
@@ -71,6 +73,11 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
           setSalesTeam(sales);
         } catch (error) {
           console.error("Error fetching users:", error);
+          const permissionError = new FirestorePermissionError({
+            path: 'users',
+            operation: 'list',
+          });
+          errorEmitter.emit('permission-error', permissionError);
         } finally {
           setAreUsersLoading(false);
         }
@@ -309,3 +316,5 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     </div>
   );
 }
+
+    

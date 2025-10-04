@@ -44,6 +44,8 @@ import type { User, Project, UserProfile } from '@/lib/types';
 import { useEffect, useState } from 'react';
 import { useFirestore } from '@/firebase';
 import { collection, getDocs } from 'firebase/firestore';
+import { FirestorePermissionError } from '@/firebase/errors';
+import { errorEmitter } from '@/firebase/error-emitter';
 
 
 const formSchema = z.object({
@@ -94,7 +96,11 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
           setSalesTeam(sales);
         } catch (error) {
           console.error("Error fetching users:", error);
-          // Handle error appropriately, e.g., show a toast
+          const permissionError = new FirestorePermissionError({
+            path: 'users',
+            operation: 'list',
+          });
+          errorEmitter.emit('permission-error', permissionError);
         } finally {
           setAreUsersLoading(false);
         }
@@ -328,3 +334,5 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
     </Dialog>
   );
 }
+
+    

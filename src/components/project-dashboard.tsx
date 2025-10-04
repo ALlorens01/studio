@@ -61,8 +61,8 @@ import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { useFirestore } from '@/firebase';
-import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc, getDocs, deleteField } from 'firebase/firestore';
+import { useFirestore, useCollection } from '@/firebase';
+import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc, getDocs, deleteField, onSnapshot } from 'firebase/firestore';
 
 
 import AddProjectDialog from './add-project-dialog';
@@ -73,6 +73,8 @@ import SetPriorityModal from './set-priority-modal';
 import LossAuditModal from './loss-audit-modal';
 import { setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { addNotification } from '@/lib/notifications';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 const statusTranslations: { [key in Status]: string } = {
   'REVISION_GERENCIAL': 'Revisión Gerencial',
@@ -156,26 +158,45 @@ export default function ProjectDashboard({
   useEffect(() => {
     if (!firestore) return;
 
-    let q: Query | null = collection(firestore, 'projects');
-    
-    getDocs(q).then(snapshot => {
-      const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
-      setProjects(projectsData);
-      setAreProjectsLoading(false);
-    }).catch(error => {
-      console.error("Error fetching projects: ", error);
-      setAreProjectsLoading(false);
-    });
+    let q: Query;
+    const projectsCollection = collection(firestore, 'projects');
 
-  }, [firestore]);
+    if (isManager) {
+      q = query(projectsCollection);
+    } else {
+      q = query(projectsCollection, where('assignedTo.id', '==', currentUserProfile.uid));
+    }
+    
+    setAreProjectsLoading(true);
+
+    const unsubscribe = onSnapshot(q, 
+      (snapshot) => {
+        const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
+        setProjects(projectsData);
+        setAreProjectsLoading(false);
+      },
+      (err) => {
+        console.error("Error fetching projects: ", err);
+        const permissionError = new FirestorePermissionError({
+            path: 'projects',
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        setAreProjectsLoading(false);
+      }
+    );
+    
+    return () => unsubscribe();
+
+  }, [firestore, isManager, currentUserProfile.uid]);
   
   useEffect(() => {
     if (isManager && firestore) {
       const fetchUsers = async () => {
         setAreUsersLoading(true);
         try {
-          const usersQuery = collection(firestore, 'users');
-          const querySnapshot = await getDocs(usersQuery);
+          const usersCollection = collection(firestore, 'users');
+          const querySnapshot = await getDocs(usersCollection);
           const usersData = querySnapshot.docs.map(doc => doc.data() as UserProfile);
           const sales = usersData
             .filter(u => u.role === 'sales')
@@ -183,6 +204,11 @@ export default function ProjectDashboard({
           setSalesTeam(sales);
         } catch (error) {
           console.error("Error fetching users:", error);
+           const permissionError = new FirestorePermissionError({
+            path: 'users',
+            operation: 'list',
+          });
+          errorEmitter.emit('permission-error', permissionError);
         } finally {
           setAreUsersLoading(false);
         }
@@ -210,8 +236,7 @@ export default function ProjectDashboard({
       }
 
       updateDocumentNonBlocking(projectRef, updatePayload);
-      // Optimistically update local state
-      setProjects(prevProjects => prevProjects.map(p => p.id === projectId ? { ...p, ...updatePayload } : p));
+      // Optimistic update handled by onSnapshot listener
 
   }, [firestore]);
 
@@ -222,11 +247,7 @@ export default function ProjectDashboard({
     
     try {
         const docRef = await addDoc(projectsCollection, newProjectData);
-        const newProject = { ...newProjectData, id: docRef.id };
-        setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
-        
-        // Optimistically update local state
-        setProjects(prev => [...prev, newProject]);
+        // The optimistic update will be handled by the onSnapshot listener
         
         addNotification({
             id: `new-proj-${docRef.id}`,
@@ -351,7 +372,7 @@ export default function ProjectDashboard({
     }
     const updateData: Partial<Project> = { status: newStatus };
     if (project.stagnationAuditLog) {
-        (updateData as any).stagnationAuditLog = deleteField();
+        updateData.stagnationAuditLog = undefined;
     }
 
     onUpdateProject(project.id, updateData);
@@ -377,7 +398,7 @@ export default function ProjectDashboard({
     if (!firestore) return;
     const projectRef = doc(firestore, 'projects', projectId);
     deleteDocumentNonBlocking(projectRef);
-    setProjects(prev => prev.filter(p => p.id !== projectId));
+    // Optimistic update handled by onSnapshot listener
     toast({
       title: 'Proyecto Eliminado',
       description: `El proyecto ha sido eliminado.`,
@@ -385,7 +406,7 @@ export default function ProjectDashboard({
   };
 
   const handleSimulateUpload = (project: Project) => {
-    onUpdateProject(project.id, { quoteUploaded: true, quoteFileName: 'quote.pdf', managerFeedback: deleteField() });
+    onUpdateProject(project.id, { quoteUploaded: true, quoteFileName: 'quote.pdf', managerFeedback: undefined });
     toast({
       title: 'Cotización Cargada',
       description: `Se ha adjuntado una cotización de prueba a ${project.clientName}.`,
@@ -422,7 +443,7 @@ export default function ProjectDashboard({
 
   const handleApproveQuote = (projectId: string) => {
     if (!isManager) return;
-    onUpdateProject(projectId, { quoteApproved: true, managerFeedback: deleteField() });
+    onUpdateProject(projectId, { quoteApproved: true, managerFeedback: undefined });
     toast({
       title: 'Cotización Aprobada',
       description: 'La cotización ha sido aprobada y el estado ahora puede ser actualizado.'
@@ -827,7 +848,7 @@ export default function ProjectDashboard({
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <StagnationAuditModal open={isStagnationModalOpen} onOpenChange={setStagnationModalOpen} project={selectedProject} onSave={handleSaveAuditLog} />}
-      {selectedProject && isManager && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selected.project} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
+      {selectedProject && isManager && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
       {selectedProject && isManager && <SetPriorityModal open={isSetPriorityModalOpen} onOpenChange={setSetPriorityModalOpen} project={selectedProject} onSetPriority={handlePriorityChange} />}
       {selectedProject && <LossAuditModal open={isLossAuditModalOpen} onOpenChange={setLossAuditModalOpen} project={selectedProject} onSave={handleSaveLossAudit} />}
     </>
