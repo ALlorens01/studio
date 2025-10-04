@@ -22,9 +22,10 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [salesTeam, setSalesTeam] = useState<User[]>([]);
   const [areProjectsLoading, setAreProjectsLoading] = useState(true);
-  const [areUsersLoading, setAreUsersLoading] = useState(true);
-
+  
   const isManager = userProfile.role === 'manager';
+  
+  const [areUsersLoading, setAreUsersLoading] = useState(isManager);
 
   // Effect for fetching projects
   useEffect(() => {
@@ -57,19 +58,16 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
 
   // Effect for fetching sales team (ONLY for managers)
   useEffect(() => {
-    if (!firestore) {
+    // This effect should only run if the user is a manager.
+    if (!firestore || !isManager) {
+      setSalesTeam([]);
       setAreUsersLoading(false);
       return;
-    }
-    
-    if (!isManager) {
-        setSalesTeam([]);
-        setAreUsersLoading(false);
-        return;
     }
 
     setAreUsersLoading(true);
     const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+    
     const unsubscribeUsers = onSnapshot(usersQuery,
       (snapshot) => {
         const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
