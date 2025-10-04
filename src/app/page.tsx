@@ -61,14 +61,13 @@ export default function Home() {
 
   const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
 
-  // This derived data is now safe because it depends on the queries above.
   const salesTeam = useMemo((): User[] => {
+    // This now correctly handles all cases without causing a crash.
     if (isManager && usersData) {
       return usersData
         .filter(u => u.role === 'sales')
         .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
-    // For sales people, the salesTeam only contains themselves.
     if (!isManager && userProfile) {
         return [{
           id: userProfile.uid,
