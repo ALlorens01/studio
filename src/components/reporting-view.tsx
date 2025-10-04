@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFirestore } from '@/firebase';
-import { collection, query, getDocs, onSnapshot, Query } from 'firebase/firestore';
+import { collection, query, getDocs, onSnapshot, Query, where } from 'firebase/firestore';
 import {
   Tooltip,
   TooltipContent,
@@ -46,6 +46,8 @@ import {
 } from '@/components/ui/alert-dialog';
 import { setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { useToast } from '@/hooks/use-toast';
+import { FirestorePermissionError } from '@/firebase/errors';
+import { errorEmitter } from '@/firebase/error-emitter';
 
 
 type ReportingViewProps = {
@@ -79,16 +81,18 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
 
     setAreProjectsLoading(true);
     const projectsQuery = collection(firestore, 'projects');
-    const unsubscribe = onSnapshot(projectsQuery, (snapshot) => {
+    const unsubscribeProjects = onSnapshot(projectsQuery, (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
         setAreProjectsLoading(false);
     }, (error) => {
         console.error("Error fetching projects:", error);
+        const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
+        errorEmitter.emit('permission-error', permissionError);
         setAreProjectsLoading(false);
     });
 
-    return () => unsubscribe();
+    return () => unsubscribeProjects();
   }, [firestore, isManager]);
 
 
@@ -96,15 +100,17 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     if (isManager && firestore) {
       setAreUsersLoading(true);
       const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
-      const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
+      const unsubscribeUsers = onSnapshot(usersQuery, (snapshot) => {
         const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
         setSalesTeam(usersData);
         setAreUsersLoading(false);
       }, (error) => {
          console.error("Error fetching users:", error);
+         const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
+         errorEmitter.emit('permission-error', permissionError);
          setAreUsersLoading(false);
       });
-      return () => unsubscribe();
+      return () => unsubscribeUsers();
     }
   }, [isManager, firestore]);
 

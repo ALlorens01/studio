@@ -43,7 +43,7 @@ import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
 import { useEffect, useState } from 'react';
 import { useFirestore } from '@/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, onSnapshot, where, query } from 'firebase/firestore';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { errorEmitter } from '@/firebase/error-emitter';
 
@@ -84,28 +84,22 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
 
   useEffect(() => {
     if (isManager && firestore) {
-      const fetchUsers = async () => {
-        setAreUsersLoading(true);
-        try {
-          const usersQuery = collection(firestore, 'users');
-          const querySnapshot = await getDocs(usersQuery);
-          const usersData = querySnapshot.docs.map(doc => doc.data() as UserProfile);
-          const sales = usersData
-            .filter(u => u.role === 'sales')
-            .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-          setSalesTeam(sales);
-        } catch (error) {
-          console.error("Error fetching users:", error);
-          const permissionError = new FirestorePermissionError({
-            path: 'users',
-            operation: 'list',
-          });
-          errorEmitter.emit('permission-error', permissionError);
-        } finally {
-          setAreUsersLoading(false);
-        }
-      };
-      fetchUsers();
+      setAreUsersLoading(true);
+      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+      
+      const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
+        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+        const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+        setSalesTeam(sales);
+        setAreUsersLoading(false);
+      }, (error) => {
+        console.error("Error fetching users:", error);
+        const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
+        errorEmitter.emit('permission-error', permissionError);
+        setAreUsersLoading(false);
+      });
+
+      return () => unsubscribe();
     } else if (!isManager) {
       setSalesTeam([{
         id: currentUserProfile.uid,

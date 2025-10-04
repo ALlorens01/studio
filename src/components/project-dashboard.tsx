@@ -61,7 +61,7 @@ import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { useFirestore, useCollection } from '@/firebase';
+import { useFirestore } from '@/firebase';
 import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc, getDocs, deleteField, onSnapshot } from 'firebase/firestore';
 
 
@@ -147,9 +147,6 @@ export default function ProjectDashboard({
   const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
-  const [salesTeam, setSalesTeam] = useState<User[]>([]);
-  const [areUsersLoading, setAreUsersLoading] = useState(false);
-
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
 
@@ -161,11 +158,8 @@ export default function ProjectDashboard({
     let q: Query;
     const projectsCollection = collection(firestore, 'projects');
 
-    if (isManager) {
-      q = query(projectsCollection);
-    } else {
-      q = query(projectsCollection, where('assignedTo.id', '==', currentUserProfile.uid));
-    }
+    // Everyone sees all projects now. Permissions are handled by disabling interactions.
+    q = query(projectsCollection);
     
     setAreProjectsLoading(true);
 
@@ -188,34 +182,7 @@ export default function ProjectDashboard({
     
     return () => unsubscribe();
 
-  }, [firestore, isManager, currentUserProfile.uid]);
-  
-  useEffect(() => {
-    if (isManager && firestore) {
-      const fetchUsers = async () => {
-        setAreUsersLoading(true);
-        try {
-          const usersCollection = collection(firestore, 'users');
-          const querySnapshot = await getDocs(usersCollection);
-          const usersData = querySnapshot.docs.map(doc => doc.data() as UserProfile);
-          const sales = usersData
-            .filter(u => u.role === 'sales')
-            .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-          setSalesTeam(sales);
-        } catch (error) {
-          console.error("Error fetching users:", error);
-           const permissionError = new FirestorePermissionError({
-            path: 'users',
-            operation: 'list',
-          });
-          errorEmitter.emit('permission-error', permissionError);
-        } finally {
-          setAreUsersLoading(false);
-        }
-      };
-      fetchUsers();
-    }
-  }, [isManager, firestore]);
+  }, [firestore]);
   
   useEffect(() => {
     setNow(new Date());
@@ -269,6 +236,12 @@ export default function ProjectDashboard({
         });
     } catch(e) {
         console.error("Error adding project: ", e);
+        const permissionError = new FirestorePermissionError({
+          path: 'projects',
+          operation: 'create',
+          requestResourceData: newProjectData,
+        });
+        errorEmitter.emit('permission-error', permissionError);
         toast({
             variant: "destructive",
             title: "Error al añadir proyecto",
@@ -372,7 +345,7 @@ export default function ProjectDashboard({
     }
     const updateData: Partial<Project> = { status: newStatus };
     if (project.stagnationAuditLog) {
-        updateData.stagnationAuditLog = undefined;
+        updateData.stagnationAuditLog = null as any;
     }
 
     onUpdateProject(project.id, updateData);
@@ -606,29 +579,6 @@ export default function ProjectDashboard({
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              {isManager && (
-                <Select value={filterAssignee} onValueChange={setFilterAssignee}>
-                  <SelectTrigger className="w-full md:w-[180px]">
-                    <SelectValue placeholder="Filtrar por persona" />
-                  </SelectTrigger>
-                  <SelectContent>
-                     {areUsersLoading ? (
-                        <div className="flex items-center justify-center p-2">
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        </div>
-                      ) : (
-                        <>
-                          <SelectItem value="all">Todos los vendedores</SelectItem>
-                          {salesTeam.map((user) => (
-                            <SelectItem key={user.id} value={user.id}>
-                              {user.name}
-                            </SelectItem>
-                          ))}
-                        </>
-                      )}
-                  </SelectContent>
-                </Select>
-              )}
               <Select value={filterPriority} onValueChange={(value) => setFilterPriority(value as Priority | 'all')}>
                 <SelectTrigger className="w-full md:w-[180px]">
                   <SelectValue placeholder="Filtrar por prioridad" />
@@ -748,7 +698,7 @@ export default function ProjectDashboard({
                       <Select
                         value={project.status}
                         onValueChange={(value: Status) => handleStatusChange(project, value)}
-                        disabled={!isInteractionAllowed || (project.status === 'REVISION_GERENCIAL' && !isManager)}
+                        disabled={!isInteractionAllowed}
                       >
                           <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent disabled:opacity-50 disabled:cursor-not-allowed">
                               <SelectValue>
