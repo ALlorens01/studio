@@ -147,17 +147,19 @@ export default function ProjectDashboard({
   const { toast } = useToast();
 
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !currentUserProfile.role) return null;
+    if (!firestore) return null;
 
     if (currentUserProfile.role === 'manager') {
       return collection(firestore, 'projects');
-    } else { // 'sales'
+    } else if (currentUserProfile.role === 'sales') {
       return query(
         collection(firestore, 'projects'),
         where('assignedTo.id', '==', currentUserProfile.uid)
       );
     }
+    return null; // Return null if role is not determined yet
   }, [firestore, currentUserProfile.uid, currentUserProfile.role]);
+
 
   const { data: initialProjects, isLoading: areProjectsLoading, error } = useCollection<Project>(projectsQuery);
 
@@ -788,3 +790,5 @@ export default function ProjectDashboard({
     </>
   );
 }
+
+    
