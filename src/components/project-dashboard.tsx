@@ -125,15 +125,17 @@ const motivationalPhrases = [
 type ProjectDashboardProps = {
   currentUserProfile: UserProfile;
   salesTeam: User[];
+  projects: Project[];
+  areProjectsLoading: boolean;
 };
 
 export default function ProjectDashboard({
   currentUserProfile,
   salesTeam,
+  projects,
+  areProjectsLoading
 }: ProjectDashboardProps) {
   const firestore = useFirestore();
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [areProjectsLoading, setAreProjectsLoading] = useState(true);
   
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
@@ -152,38 +154,6 @@ export default function ProjectDashboard({
   const isManager = currentUserProfile.role === 'manager';
 
   const { toast } = useToast();
-
-  useEffect(() => {
-    if (!firestore) return;
-
-    let q: Query;
-    const projectsCollection = collection(firestore, 'projects');
-
-    // Everyone sees all projects now. Permissions are handled by disabling interactions.
-    q = query(projectsCollection);
-    
-    setAreProjectsLoading(true);
-
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-        const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
-        setProjects(projectsData);
-        setAreProjectsLoading(false);
-      },
-      (err) => {
-        console.error("Error fetching projects: ", err);
-        const permissionError = new FirestorePermissionError({
-            path: 'projects',
-            operation: 'list',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-        setAreProjectsLoading(false);
-      }
-    );
-    
-    return () => unsubscribe();
-
-  }, [firestore]);
   
   useEffect(() => {
     setNow(new Date());

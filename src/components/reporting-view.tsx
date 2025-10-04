@@ -54,14 +54,14 @@ type ReportingViewProps = {
   onNavigateToProject: (projectId: string) => void;
   currentUserProfile: UserProfile;
   salesTeam: User[];
+  projects: Project[];
+  areProjectsLoading: boolean;
 };
 
 
-export default function ReportingView({ onNavigateToProject, currentUserProfile, salesTeam }: ReportingViewProps) {
+export default function ReportingView({ onNavigateToProject, currentUserProfile, salesTeam, projects, areProjectsLoading }: ReportingViewProps) {
   const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [areProjectsLoading, setAreProjectsLoading] = useState(true);
   
   const { toast } = useToast();
 
@@ -71,28 +71,6 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   }, []);
 
   const isManager = currentUserProfile.role === 'manager';
-
-  useEffect(() => {
-    if (!firestore || !isManager) {
-        setAreProjectsLoading(false);
-        return;
-    };
-
-    setAreProjectsLoading(true);
-    const projectsQuery = collection(firestore, 'projects');
-    const unsubscribeProjects = onSnapshot(projectsQuery, (snapshot) => {
-        const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
-        setProjects(projectsData);
-        setAreProjectsLoading(false);
-    }, (error) => {
-        console.error("Error fetching projects:", error);
-        const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
-        errorEmitter.emit('permission-error', permissionError);
-        setAreProjectsLoading(false);
-    });
-
-    return () => unsubscribeProjects();
-  }, [firestore, isManager]);
 
   const projectsForReview = useMemo(() => {
       return projects
@@ -410,6 +388,3 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     </TooltipProvider>
   );
 }
-
-
-    

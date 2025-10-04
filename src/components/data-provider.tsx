@@ -19,55 +19,67 @@ interface DataProviderProps {
 export default function DataProvider({ userProfile }: DataProviderProps) {
   const firestore = useFirestore();
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [projects, setProjects] = useState<Project[]>([]);
   const [salesTeam, setSalesTeam] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const handleNavigateToProject = (projectId: string) => {
-    setActiveTab('dashboard');
-    // The highlighting logic will now live inside ProjectDashboard
-  };
-  
   const isManager = userProfile.role === 'manager';
 
-  const usersQuery = useMemo(() => {
-    // Only create the query if we know for sure the user is a manager.
-    if (isManager && firestore) {
-      return query(collection(firestore, 'users'), where('role', '==', 'sales'));
-    }
-    return null;
-  }, [isManager, firestore]);
-
   useEffect(() => {
-    // If the user is not a manager, we are done loading.
-    if (!isManager) {
+    if (!firestore) {
       setIsLoading(false);
       return;
     }
     
-    // If the user is a manager, but the query isn't ready (e.g. firestore not initialized), wait.
-    if (!usersQuery) {
-        setIsLoading(false); // Not a manager or no firestore, stop loading
-        return;
+    setIsLoading(true);
+
+    const projectsQuery = isManager
+      ? query(collection(firestore, 'projects'))
+      : query(collection(firestore, 'projects'), where('assignedTo.id', '==', userProfile.uid));
+
+    const unsubscribeProjects = onSnapshot(projectsQuery, 
+      (snapshot) => {
+        const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
+        setProjects(projectsData);
+        if (!isManager) setIsLoading(false);
+      },
+      (error) => {
+        const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
+        errorEmitter.emit('permission-error', permissionError);
+        if (!isManager) setIsLoading(false);
+      }
+    );
+
+    let unsubscribeUsers = () => {};
+
+    if (isManager) {
+      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+      unsubscribeUsers = onSnapshot(usersQuery,
+        (snapshot) => {
+          const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+          const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+          setSalesTeam(sales);
+          setIsLoading(false);
+        },
+        (error) => {
+          const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
+          errorEmitter.emit('permission-error', permissionError);
+          setIsLoading(false);
+        }
+      );
     }
 
-    // At this point, we are a manager and have a query, so start listening.
-    setIsLoading(true);
-    const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
-      const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
-      const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-      setSalesTeam(sales);
-      setIsLoading(false);
-    }, (error) => {
-       const permissionError = new FirestorePermissionError({
-        path: 'users',
-        operation: 'list',
-      });
-      errorEmitter.emit('permission-error', permissionError);
-      setIsLoading(false);
-    });
-    return () => unsubscribe();
-  }, [isManager, usersQuery]);
-  
+    return () => {
+      unsubscribeProjects();
+      unsubscribeUsers();
+    };
+  }, [firestore, userProfile.uid, isManager]);
+
+  const handleNavigateToProject = (projectId: string) => {
+    setActiveTab('dashboard');
+    // Highlighting logic is handled in ProjectDashboard
+  };
+
   if (isLoading) {
     return (
       <div className="flex h-48 items-center justify-center">
@@ -77,7 +89,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   }
 
   return (
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
+    <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
       <TabsList className={`grid w-full ${isManager ? 'grid-cols-2 md:w-[400px]' : 'grid-cols-1 md:w-[200px]'}`}>
         <TabsTrigger value="dashboard">Panel de Proyectos</TabsTrigger>
         {isManager && <TabsTrigger value="reporting">Vista de Informes</TabsTrigger>}
@@ -85,6 +97,8 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       <TabsContent value="dashboard">
         <ProjectDashboard
           currentUserProfile={userProfile}
+          projects={projects}
+          areProjectsLoading={isLoading}
           salesTeam={salesTeam}
         />
       </TabsContent>
@@ -93,7 +107,9 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           <ReportingView 
             onNavigateToProject={handleNavigateToProject}
             currentUserProfile={userProfile}
+            projects={projects}
             salesTeam={salesTeam}
+            areProjectsLoading={isLoading}
           />
         </TabsContent>
       )}
