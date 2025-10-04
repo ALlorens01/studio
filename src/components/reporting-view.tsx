@@ -25,23 +25,43 @@ import { notificationsStore, markNotificationAsRead } from '@/lib/notifications'
 import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
+
 
 type ReportingViewProps = {
   projects: Project[];
   onNavigateToProject: (projectId: string) => void;
   currentUserProfile: UserProfile;
-  salesTeam: User[];
-  areUsersLoading: boolean;
 };
 
 
-export default function ReportingView({ projects, onNavigateToProject, salesTeam, areUsersLoading }: ReportingViewProps) {
+export default function ReportingView({ projects, onNavigateToProject, currentUserProfile }: ReportingViewProps) {
+  const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
     return () => sub.unsubscribe();
   }, []);
+
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore && currentUserProfile.role === 'manager') {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, currentUserProfile.role]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (currentUserProfile.role === 'manager' && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    return [];
+  }, [currentUserProfile.role, usersData]);
 
   const projectsForReview = useMemo(() => {
       return projects

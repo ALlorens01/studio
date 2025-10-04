@@ -60,6 +60,9 @@ import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
+
 
 import AddProjectDialog from './add-project-dialog';
 import AiSuggestionModal from './ai-suggestion-modal';
@@ -120,8 +123,6 @@ type ProjectDashboardProps = {
   onUpdateProject: (project: Partial<Project> & { id: string }) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   highlightedProjectId: string | null;
-  salesTeam: User[];
-  areUsersLoading: boolean;
 };
 
 export default function ProjectDashboard({
@@ -130,9 +131,8 @@ export default function ProjectDashboard({
   onUpdateProject,
   onAddProject,
   highlightedProjectId,
-  salesTeam,
-  areUsersLoading,
 }: ProjectDashboardProps) {
+  const firestore = useFirestore();
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isStagnationModalOpen, setStagnationModalOpen] = useState(false);
@@ -156,6 +156,25 @@ export default function ProjectDashboard({
     }, 60000); 
     return () => clearInterval(timer);
   }, []);
+
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    return [];
+  }, [isManager, usersData]);
+
 
   const { toast } = useToast();
 
@@ -697,8 +716,6 @@ export default function ProjectDashboard({
           onOpenChange={setAddDialogOpen} 
           onAddProject={onAddProject} 
           currentUserProfile={currentUserProfile}
-          salesTeam={salesTeam}
-          areUsersLoading={areUsersLoading}
         />
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}

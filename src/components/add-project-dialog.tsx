@@ -42,6 +42,8 @@ import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
 import { useEffect, useMemo } from 'react';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
 
 
 const formSchema = z.object({
@@ -59,11 +61,10 @@ type AddProjectDialogProps = {
   onOpenChange: (open: boolean) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   currentUserProfile: UserProfile;
-  salesTeam: User[];
-  areUsersLoading: boolean;
 };
 
-export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile, salesTeam, areUsersLoading }: AddProjectDialogProps) {
+export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile }: AddProjectDialogProps) {
+  const firestore = useFirestore();
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -75,6 +76,31 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
   });
 
   const isManager = currentUserProfile.role === 'manager';
+
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    if (!isManager) {
+        return [{
+          id: currentUserProfile.uid,
+          name: currentUserProfile.displayName,
+          avatarUrl: currentUserProfile.photoURL,
+        }];
+    }
+    return [];
+  }, [isManager, usersData, currentUserProfile]);
 
   useEffect(() => {
     if (open) {
@@ -295,5 +321,3 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
     </Dialog>
   );
 }
-
-    

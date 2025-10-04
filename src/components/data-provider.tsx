@@ -27,7 +27,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const isManager = userProfile.role === 'manager';
 
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile.role) { 
+    if (!firestore || !userProfile.role) {
         return null;
     }
     
@@ -39,36 +39,10 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             where('assignedTo.id', '==', userProfile.uid)
         );
     }
-  }, [firestore, userProfile]);
+  }, [firestore, userProfile.uid, userProfile.role]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
   
-  const usersQuery = useMemoFirebase(() => {
-    if (firestore && userProfile.role === 'manager') {
-      return collection(firestore, 'users');
-    }
-    return null;
-  }, [firestore, userProfile]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const salesTeam = useMemo((): User[] => {
-    if (userProfile.role === 'manager' && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    if (userProfile.role === 'sales') {
-        return [{
-          id: userProfile.uid,
-          name: userProfile.displayName,
-          avatarUrl: userProfile.photoURL,
-        }];
-    }
-    return [];
-  }, [userProfile, usersData]);
-
-
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
     setHighlightedProjectId(projectId);
@@ -119,7 +93,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     }
   }, [firestore, userProfile, toast]);
   
-  if (areProjectsLoading || (isManager && areUsersLoading)) {
+  if (areProjectsLoading) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -140,8 +114,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           onUpdateProject={handleUpdateProject}
           onAddProject={handleAddProject}
           highlightedProjectId={highlightedProjectId}
-          salesTeam={salesTeam}
-          areUsersLoading={areUsersLoading}
         />
       </TabsContent>
       {isManager && (
@@ -150,8 +122,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             projects={projects || []}
             onNavigateToProject={handleNavigateToProject}
             currentUserProfile={userProfile}
-            salesTeam={salesTeam}
-            areUsersLoading={areUsersLoading}
           />
         </TabsContent>
       )}
