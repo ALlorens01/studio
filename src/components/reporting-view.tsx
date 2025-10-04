@@ -25,23 +25,38 @@ import { notificationsStore, markNotificationAsRead } from '@/lib/notifications'
 import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
 
-type SalesReport = {
-  user: User;
-  totalQuotes: number;
-  closingRatio: number;
-};
 
 type ReportingViewProps = {
   projects: Project[];
   onNavigateToProject: (projectId: string) => void;
-  salesTeam: User[];
-  areSalesTeamLoading: boolean;
 };
 
 
-export default function ReportingView({ projects, onNavigateToProject, salesTeam, areSalesTeamLoading }: ReportingViewProps) {
+export default function ReportingView({ projects, onNavigateToProject }: ReportingViewProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const firestore = useFirestore();
+
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    return [];
+  }, [usersData]);
+
 
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
@@ -63,8 +78,8 @@ export default function ReportingView({ projects, onNavigateToProject, salesTeam
   const unreadSyncRequests = notifications.filter(n => !n.read && n.type === 'sync_request');
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
   
-  const salesReport = useMemo((): SalesReport[] => {
-    if (areSalesTeamLoading || salesTeam.length === 0) return [];
+  const salesReport = useMemo((): { user: User; totalQuotes: number; closingRatio: number; }[] => {
+    if (areUsersLoading || salesTeam.length === 0) return [];
     return salesTeam.map(user => {
         const userProjects = projects.filter(p => p.assignedTo.id === user.id);
         
@@ -81,7 +96,7 @@ export default function ReportingView({ projects, onNavigateToProject, salesTeam
           closingRatio: parseFloat(closingRatio.toFixed(2)),
         };
     });
-  }, [projects, salesTeam, areSalesTeamLoading]);
+  }, [projects, salesTeam, areUsersLoading]);
 
 
   const handleMarkAsRead = (id: string) => {
@@ -181,7 +196,7 @@ export default function ReportingView({ projects, onNavigateToProject, salesTeam
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {areSalesTeamLoading ? (
+          {areUsersLoading ? (
             <div className="flex justify-center items-center h-24">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>

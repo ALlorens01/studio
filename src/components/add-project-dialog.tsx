@@ -42,6 +42,9 @@ import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
 import { useEffect, useMemo } from 'react';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
+
 
 const formSchema = z.object({
   clientName: z.string().min(2, { message: 'El nombre del cliente debe tener al menos 2 caracteres.' }),
@@ -58,10 +61,9 @@ type AddProjectDialogProps = {
   onOpenChange: (open: boolean) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   currentUserProfile: UserProfile;
-  salesTeam: User[];
 };
 
-export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile, salesTeam }: AddProjectDialogProps) {
+export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile }: AddProjectDialogProps) {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -73,6 +75,25 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
   });
 
   const isManager = currentUserProfile.role === 'manager';
+  const firestore = useFirestore();
+
+  const usersQuery = useMemoFirebase(() => {
+    // Fetch users only if the dialog is open and the user is a manager.
+    if (firestore && isManager && open) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager, open]);
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    return [];
+  }, [isManager, usersData]);
 
   useEffect(() => {
     if (open) {
@@ -85,10 +106,17 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
 
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    const assignedToUser = salesTeam.find(u => u.id === values.assignedToId);
+    const allAvailableUsers = isManager ? salesTeam : [{
+        id: currentUserProfile.uid,
+        name: currentUserProfile.displayName,
+        avatarUrl: currentUserProfile.photoURL,
+    }];
+    
+    const assignedToUser = allAvailableUsers.find(u => u.id === values.assignedToId);
     
     if (!assignedToUser) {
-        console.error("Selected salesperson not found in salesTeam list.");
+        console.error("Selected salesperson not found.");
+        // Optionally show a toast error to the user
         return;
     }
 
@@ -167,14 +195,20 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
                         <FormLabel>Asignado a</FormLabel>
                           <Select onValueChange={field.onChange} defaultValue={field.value}>
                             <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Seleccione un vendedor" />
+                              <SelectTrigger disabled={areUsersLoading}>
+                                <SelectValue placeholder={areUsersLoading ? "Cargando..." : "Seleccione un vendedor"} />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {salesTeam.map(user => (
-                                <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
-                              ))}
+                              {areUsersLoading ? (
+                                <div className="flex items-center justify-center p-2">
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                </div>
+                              ) : (
+                                salesTeam.map(user => (
+                                  <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                                ))
+                              )}
                             </SelectContent>
                           </Select>
                         <FormMessage />

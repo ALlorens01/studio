@@ -125,8 +125,6 @@ type ProjectDashboardProps = {
   onUpdateProject: (project: Partial<Project> & { id: string }) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   highlightedProjectId: string | null;
-  salesTeam: User[];
-  areSalesTeamLoading: boolean;
 };
 
 export default function ProjectDashboard({
@@ -135,9 +133,8 @@ export default function ProjectDashboard({
   onUpdateProject,
   onAddProject,
   highlightedProjectId,
-  salesTeam,
-  areSalesTeamLoading
 }: ProjectDashboardProps) {
+  const firestore = useFirestore();
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isStagnationModalOpen, setStagnationModalOpen] = useState(false);
@@ -154,6 +151,29 @@ export default function ProjectDashboard({
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
+
+  const usersQuery = useMemoFirebase(() => {
+    // THIS IS NOW SAFE: it's only called if the user is a manager.
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager]);
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    // For sales users, the sales team is just themselves.
+    return [{
+      id: currentUserProfile.uid,
+      name: currentUserProfile.displayName,
+      avatarUrl: currentUserProfile.photoURL,
+    }];
+  }, [isManager, usersData, currentUserProfile]);
 
   useEffect(() => {
     setNow(new Date());
@@ -491,7 +511,7 @@ export default function ProjectDashboard({
                     <SelectValue placeholder="Filtrar por persona" />
                   </SelectTrigger>
                   <SelectContent>
-                     {areSalesTeamLoading ? (
+                     {areUsersLoading ? (
                         <div className="flex items-center justify-center p-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
                         </div>
@@ -703,7 +723,6 @@ export default function ProjectDashboard({
           onOpenChange={setAddDialogOpen} 
           onAddProject={onAddProject} 
           currentUserProfile={currentUserProfile}
-          salesTeam={salesTeam} 
         />
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
