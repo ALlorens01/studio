@@ -1,26 +1,64 @@
 
 "use client";
 
-import { useState } from 'react';
-import type { UserProfile, Project } from '@/lib/types';
+import { useState, useEffect } from 'react';
+import type { UserProfile, Project, User } from '@/lib/types';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { Loader2 } from 'lucide-react';
+import { useFirestore } from '@/firebase';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { FirestorePermissionError } from '@/firebase/errors';
+import { errorEmitter } from '@/firebase/error-emitter';
 
 interface DataProviderProps {
     userProfile: UserProfile;
 }
 
 export default function DataProvider({ userProfile }: DataProviderProps) {
+  const firestore = useFirestore();
   const [activeTab, setActiveTab] = useState('dashboard');
-  
+  const [salesTeam, setSalesTeam] = useState<User[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
     // The highlighting logic will now live inside ProjectDashboard
   };
   
   const isManager = userProfile.role === 'manager';
+
+  useEffect(() => {
+    if (isManager && firestore) {
+      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+      const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
+        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+        const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+        setSalesTeam(sales);
+        setIsLoading(false);
+      }, (error) => {
+        console.error("Error fetching users:", error);
+         const permissionError = new FirestorePermissionError({
+          path: 'users',
+          operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        setIsLoading(false);
+      });
+      return () => unsubscribe();
+    } else {
+      setIsLoading(false);
+    }
+  }, [isManager, firestore]);
+  
+  if (isLoading) {
+    return (
+      <div className="flex h-48 items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
       <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
@@ -31,6 +69,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       <TabsContent value="dashboard">
         <ProjectDashboard
           currentUserProfile={userProfile}
+          salesTeam={salesTeam}
         />
       </TabsContent>
       {isManager && (
@@ -38,6 +77,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           <ReportingView 
             onNavigateToProject={handleNavigateToProject}
             currentUserProfile={userProfile}
+            salesTeam={salesTeam}
           />
         </TabsContent>
       )}

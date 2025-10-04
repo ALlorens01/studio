@@ -53,16 +53,15 @@ import { errorEmitter } from '@/firebase/error-emitter';
 type ReportingViewProps = {
   onNavigateToProject: (projectId: string) => void;
   currentUserProfile: UserProfile;
+  salesTeam: User[];
 };
 
 
-export default function ReportingView({ onNavigateToProject, currentUserProfile }: ReportingViewProps) {
+export default function ReportingView({ onNavigateToProject, currentUserProfile, salesTeam }: ReportingViewProps) {
   const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [areProjectsLoading, setAreProjectsLoading] = useState(true);
-  const [salesTeam, setSalesTeam] = useState<UserProfile[]>([]);
-  const [areUsersLoading, setAreUsersLoading] = useState(false);
   
   const { toast } = useToast();
 
@@ -95,25 +94,6 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     return () => unsubscribeProjects();
   }, [firestore, isManager]);
 
-
-  useEffect(() => {
-    if (isManager && firestore) {
-      setAreUsersLoading(true);
-      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
-      const unsubscribeUsers = onSnapshot(usersQuery, (snapshot) => {
-        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
-        setSalesTeam(usersData);
-        setAreUsersLoading(false);
-      }, (error) => {
-         console.error("Error fetching users:", error);
-         const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
-         errorEmitter.emit('permission-error', permissionError);
-         setAreUsersLoading(false);
-      });
-      return () => unsubscribeUsers();
-    }
-  }, [isManager, firestore]);
-
   const projectsForReview = useMemo(() => {
       return projects
         .filter(p => p.status === 'REVISION_GERENCIAL')
@@ -131,23 +111,25 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
   
   const salesReport = useMemo(() => {
     if (projects.length === 0 || salesTeam.length === 0) return [];
-    return salesTeam.map(user => {
-        const userProjects = projects.filter(p => p.assignedTo.id === user.uid);
-        
-        const quotesThisMonth = userProjects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
 
-        const closedProjects = userProjects.filter(p => p.status === 'Approved' || p.status === 'Closed (Lost)');
+    const salesTeamWithProfile = salesTeam.map(st => {
+      const userProjects = projects.filter(p => p.assignedTo.id === st.id);
+      return { user: st, projects: userProjects };
+    });
+
+    return salesTeamWithProfile.map(({user, projects}) => {
+        const quotesThisMonth = projects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
+        const closedProjects = projects.filter(p => p.status === 'Approved' || p.status === 'Closed (Lost)');
         const wonProjects = closedProjects.filter(p => p.status === 'Approved').length;
-
         const closingRatio = closedProjects.length > 0 ? (wonProjects / closedProjects.length) * 100 : 0;
 
         return {
           user,
           totalQuotes: quotesThisMonth,
           closingRatio: parseFloat(closingRatio.toFixed(2)),
-          projectCount: userProjects.length,
+          projectCount: projects.length,
         };
-    }).sort((a, b) => a.user.displayName.localeCompare(b.user.displayName));
+    }).sort((a, b) => a.user.name.localeCompare(b.user.name));
   }, [projects, salesTeam]);
 
 
@@ -170,7 +152,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
       });
   };
 
-  if (areProjectsLoading || areUsersLoading) {
+  if (areProjectsLoading) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -281,16 +263,15 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
               </TableHeader>
               <TableBody>
                 {salesReport.map(({ user, projectCount }) => (
-                  <TableRow key={user.uid}>
+                  <TableRow key={user.id}>
                     <TableCell>
                       <div className="flex items-center gap-3">
                         <Avatar className="h-9 w-9">
-                          <AvatarImage src={user.photoURL} alt={user.displayName} />
-                          <AvatarFallback>{user.displayName?.charAt(0)}</AvatarFallback>
+                          <AvatarImage src={user.avatarUrl} alt={user.name} />
+                          <AvatarFallback>{user.name?.charAt(0)}</AvatarFallback>
                         </Avatar>
                         <div>
-                          <div className="font-medium">{user.displayName}</div>
-                          <div className="text-sm text-muted-foreground">{user.email}</div>
+                          <div className="font-medium">{user.name}</div>
                         </div>
                       </div>
                     </TableCell>
@@ -316,13 +297,13 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
                                 <AlertDialogHeader>
                                   <AlertDialogTitle>¿Está seguro?</AlertDialogTitle>
                                   <AlertDialogDescription>
-                                    Esta acción no se puede deshacer. Esto eliminará permanentemente al vendedor <span className="font-semibold">{user.displayName}</span> de la base de datos.
+                                    Esta acción no se puede deshacer. Esto eliminará permanentemente al vendedor <span className="font-semibold">{user.name}</span> de la base de datos.
                                   </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
                                   <AlertDialogCancel>Cancelar</AlertDialogCancel>
                                   <AlertDialogAction
-                                    onClick={() => handleDeleteUser(user.uid)}
+                                    onClick={() => handleDeleteUser(user.id)}
                                     className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                                   >
                                     Sí, eliminar vendedor
@@ -365,14 +346,14 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
               </TableHeader>
               <TableBody>
                 {salesReport.map(({ user, totalQuotes, closingRatio }) => (
-                  <TableRow key={user.uid}>
+                  <TableRow key={user.id}>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Avatar className="h-8 w-8">
-                          <AvatarImage src={user.photoURL} alt={user.displayName} />
-                          <AvatarFallback>{user.displayName.charAt(0)}</AvatarFallback>
+                          <AvatarImage src={user.avatarUrl} alt={user.name} />
+                          <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
                         </Avatar>
-                        <span className="font-medium">{user.displayName}</span>
+                        <span className="font-medium">{user.name}</span>
                       </div>
                     </TableCell>
                     <TableCell>{totalQuotes}</TableCell>

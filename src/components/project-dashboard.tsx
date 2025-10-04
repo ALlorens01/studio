@@ -124,10 +124,12 @@ const motivationalPhrases = [
 
 type ProjectDashboardProps = {
   currentUserProfile: UserProfile;
+  salesTeam: User[];
 };
 
 export default function ProjectDashboard({
   currentUserProfile,
+  salesTeam,
 }: ProjectDashboardProps) {
   const firestore = useFirestore();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -141,7 +143,6 @@ export default function ProjectDashboard({
   const [isLossAuditModalOpen, setLossAuditModalOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState<Date | null>(null);
-  const [salesTeam, setSalesTeam] = useState<User[]>([]);
   
   const [searchQuery, setSearchQuery] = useState('');
   const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
@@ -191,25 +192,6 @@ export default function ProjectDashboard({
     }, 60000); 
     return () => clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    if (isManager && firestore) {
-      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
-      const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
-        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
-        const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-        setSalesTeam(sales);
-      }, (error) => {
-        console.error("Error fetching users:", error);
-         const permissionError = new FirestorePermissionError({
-          path: 'users',
-          operation: 'list',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-      });
-      return () => unsubscribe();
-    }
-  }, [isManager, firestore]);
 
   const onUpdateProject = useCallback((projectId: string, updateData: Partial<Omit<Project, 'id'>>) => {
       if (!firestore) return;
@@ -814,4 +796,3 @@ export default function ProjectDashboard({
     </>
   );
 }
-
