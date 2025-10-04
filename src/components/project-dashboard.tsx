@@ -61,7 +61,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, doc, addDoc } from 'firebase/firestore';
+import { collection, query, where, doc, addDoc, Query, DocumentData } from 'firebase/firestore';
 
 
 import AddProjectDialog from './add-project-dialog';
@@ -121,14 +121,10 @@ const motivationalPhrases = [
 
 type ProjectDashboardProps = {
   currentUserProfile: UserProfile;
-  highlightedProjectId: string | null;
-  initialProjects: Project[];
 };
 
 export default function ProjectDashboard({
   currentUserProfile,
-  highlightedProjectId,
-  initialProjects,
 }: ProjectDashboardProps) {
   const firestore = useFirestore();
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
@@ -143,11 +139,28 @@ export default function ProjectDashboard({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAssignee, setFilterAssignee] = useState('all');
   const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
+  const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
 
   const { toast } = useToast();
+
+  const projectsQuery = useMemo(() => {
+    if (!firestore || !currentUserProfile.role) return null;
+
+    if (currentUserProfile.role === 'manager') {
+      return collection(firestore, 'projects');
+    } else { // 'sales'
+      return query(
+        collection(firestore, 'projects'),
+        where('assignedTo.id', '==', currentUserProfile.uid)
+      );
+    }
+  }, [firestore, currentUserProfile.role, currentUserProfile.uid]);
+
+  const { data: initialProjects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+
 
   const usersQuery = useMemoFirebase(() => {
     if (firestore && isManager) {
@@ -167,7 +180,7 @@ export default function ProjectDashboard({
     return [];
   }, [isManager, usersData]);
   
-  const projects = initialProjects; // Use projects passed from parent
+  const projects = initialProjects || [];
 
   useEffect(() => {
     setNow(new Date());
@@ -471,7 +484,7 @@ export default function ProjectDashboard({
   };
 
 
-  if (!now) {
+  if (!now || areProjectsLoading) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

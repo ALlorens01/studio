@@ -7,8 +7,6 @@ import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { Loader2 } from 'lucide-react';
-import { useFirestore, useCollection } from '@/firebase';
-import { collection, query, where, Query, DocumentData } from 'firebase/firestore';
 
 interface DataProviderProps {
     userProfile: UserProfile;
@@ -16,37 +14,12 @@ interface DataProviderProps {
 
 export default function DataProvider({ userProfile }: DataProviderProps) {
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
-  const firestore = useFirestore();
-  
-  let projectsQuery: Query<DocumentData> | null = null;
-  if (firestore && userProfile?.role) {
-    if (userProfile.role === 'manager') {
-      projectsQuery = collection(firestore, 'projects');
-    } else { // 'sales'
-      projectsQuery = query(
-        collection(firestore, 'projects'),
-        where('assignedTo.id', '==', userProfile.uid)
-      );
-    }
-  }
-
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
   
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
-    setHighlightedProjectId(projectId);
-    setTimeout(() => setHighlightedProjectId(null), 2000); 
+    // The highlighting logic will now live inside ProjectDashboard
   };
   
-  if (areProjectsLoading) {
-     return (
-      <div className="flex h-48 items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      </div>
-    );
-  }
-
   const isManager = userProfile.role === 'manager';
 
   return (
@@ -58,8 +31,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       <TabsContent value="dashboard">
         <ProjectDashboard
           currentUserProfile={userProfile}
-          highlightedProjectId={highlightedProjectId}
-          initialProjects={projects || []}
         />
       </TabsContent>
       {isManager && (
@@ -67,7 +38,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           <ReportingView 
             onNavigateToProject={handleNavigateToProject}
             currentUserProfile={userProfile}
-            projects={projects || []}
+            projects={[]}
           />
         </TabsContent>
       )}
