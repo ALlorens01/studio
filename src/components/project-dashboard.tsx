@@ -122,15 +122,13 @@ const motivationalPhrases = [
 type ProjectDashboardProps = {
   currentUserProfile: UserProfile;
   highlightedProjectId: string | null;
-  projects: Project[];
-  isLoading: boolean;
+  initialProjects: Project[];
 };
 
 export default function ProjectDashboard({
   currentUserProfile,
   highlightedProjectId,
-  projects,
-  isLoading,
+  initialProjects,
 }: ProjectDashboardProps) {
   const firestore = useFirestore();
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
@@ -168,6 +166,8 @@ export default function ProjectDashboard({
     }
     return [];
   }, [isManager, usersData]);
+  
+  const projects = initialProjects; // Use projects passed from parent
 
   useEffect(() => {
     setNow(new Date());
@@ -471,7 +471,7 @@ export default function ProjectDashboard({
   };
 
 
-  if (isLoading || !now) {
+  if (!now) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

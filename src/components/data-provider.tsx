@@ -7,7 +7,7 @@ import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { Loader2 } from 'lucide-react';
-import { useFirestore, useCollection } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, query, where, Query, DocumentData } from 'firebase/firestore';
 
 interface DataProviderProps {
@@ -18,32 +18,30 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
   const firestore = useFirestore();
-
-  // The query will start as null and will only be set when we have a valid user profile.
+  
   const [projectsQuery, setProjectsQuery] = useState<Query<DocumentData, DocumentData> | null>(null);
 
-  // This effect will run whenever the userProfile changes.
-  // It is responsible for creating the correct query based on the user's role.
   useEffect(() => {
     if (firestore && userProfile?.uid && userProfile.role) {
       if (userProfile.role === 'manager') {
-        // Managers can see all projects.
         setProjectsQuery(collection(firestore, 'projects'));
       } else if (userProfile.role === 'sales') {
-        // Salespeople can only see projects assigned to them.
         setProjectsQuery(query(
           collection(firestore, 'projects'),
           where('assignedTo.id', '==', userProfile.uid)
         ));
+      } else {
+        setProjectsQuery(null);
       }
     } else {
-      // If there's no valid profile, ensure the query is null.
       setProjectsQuery(null);
     }
-  }, [firestore, userProfile]); // Dependencies ensure this runs only when needed.
+  }, [firestore, userProfile.uid, userProfile.role]);
 
-  // The useCollection hook will now only run when projectsQuery is not null.
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+
+  const { data: projectsData, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+
+  const projects = useMemo(() => projectsData || [], [projectsData]);
 
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
@@ -51,8 +49,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     setTimeout(() => setHighlightedProjectId(null), 2000); 
   };
   
-  // Show a loading indicator if we are waiting for the query to be built or the data to be fetched.
-  if (areProjectsLoading || !projectsQuery) {
+  if (!projectsQuery || areProjectsLoading) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -72,8 +69,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         <ProjectDashboard
           currentUserProfile={userProfile}
           highlightedProjectId={highlightedProjectId}
-          projects={projects || []}
-          isLoading={areProjectsLoading}
+          initialProjects={projects}
         />
       </TabsContent>
       {isManager && (
@@ -88,3 +84,4 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     </Tabs>
   );
 }
+
