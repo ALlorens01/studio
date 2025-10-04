@@ -12,7 +12,7 @@ import AppHeader from '@/components/app-header';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile, User } from '@/lib/types';
+import type { Project, UserProfile } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -32,7 +32,8 @@ export default function Home() {
   const isManager = userProfile?.role === 'manager';
 
   const projectsQuery = useMemoFirebase(() => {
-    // Wait until we have the firestore instance and the user's role.
+    // This is the critical fix.
+    // We must wait until we have the firestore instance AND the user profile with a confirmed role.
     if (!firestore || !userProfile?.role) {
       return null;
     }
@@ -137,7 +138,7 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  if (isUserLoading || (user && !userProfile)) {
+  if (isUserLoading) {
      return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -168,7 +169,9 @@ export default function Home() {
     return <RoleSelectionModal onSelectRole={handleSetRole} />;
   }
   
-  if (areProjectsLoading) {
+  // This gate ensures we don't render the dashboard until we have the user's profile
+  // and have at least attempted to load their projects.
+  if (areProjectsLoading && projectsQuery) {
     return (
      <div className="flex h-screen items-center justify-center">
        <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -208,3 +211,4 @@ export default function Home() {
     </div>
   );
 }
+
