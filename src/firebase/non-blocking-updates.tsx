@@ -11,6 +11,7 @@ import {
   SetOptions,
   WithFieldValue,
   DocumentData,
+  UpdateData,
 } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import {FirestorePermissionError} from '@/firebase/errors';
@@ -59,7 +60,7 @@ export function addDocumentNonBlocking<T extends WithFieldValue<DocumentData>>(c
  * Initiates an updateDoc operation for a document reference.
  * Does NOT await the write operation internally.
  */
-export function updateDocumentNonBlocking(docRef: DocumentReference, data: any) {
+export function updateDocumentNonBlocking<T>(docRef: DocumentReference<T>, data: UpdateData<T>) {
   updateDoc(docRef, data)
     .catch(error => {
       errorEmitter.emit(
@@ -90,3 +91,5 @@ export function deleteDocumentNonBlocking(docRef: DocumentReference) {
       )
     });
 }
+
+    

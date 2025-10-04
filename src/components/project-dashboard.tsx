@@ -61,7 +61,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc, getDocs } from 'firebase/firestore';
+import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc, getDocs, deleteField } from 'firebase/firestore';
 
 
 import AddProjectDialog from './add-project-dialog';
@@ -70,7 +70,7 @@ import StagnationAuditModal from './stagnation-audit-modal';
 import ReviewQuoteModal from './review-quote-modal';
 import SetPriorityModal from './set-priority-modal';
 import LossAuditModal from './loss-audit-modal';
-import { setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { addNotification } from '@/lib/notifications';
 
 const statusTranslations: { [key in Status]: string } = {
@@ -198,12 +198,13 @@ export default function ProjectDashboard({
     return () => clearInterval(timer);
   }, []);
 
-  const onUpdateProject = useCallback((updatedProject: Partial<Project> & { id: string }) => {
-    if (!firestore) return;
-    const projectRef = doc(firestore, 'projects', updatedProject.id);
-    const updateData = { ...updatedProject, lastInteractionDate: new Date().toISOString() };
-    setDocumentNonBlocking(projectRef, updateData, { merge: true });
+  const onUpdateProject = useCallback((projectId: string, updateData: Partial<Omit<Project, 'id'>>) => {
+      if (!firestore) return;
+      const projectRef = doc(firestore, 'projects', projectId);
+      const dataWithTimestamp = { ...updateData, lastInteractionDate: new Date().toISOString() };
+      updateDocumentNonBlocking(projectRef, dataWithTimestamp);
   }, [firestore]);
+
 
   const onAddProject = useCallback(async (newProjectData: Omit<Project, 'id'>) => {
     if (!firestore) return;
@@ -332,8 +333,12 @@ export default function ProjectDashboard({
         return;
       }
     }
+    const updateData: Partial<Project> & {stagnationAuditLog?: any} = { status: newStatus };
+    if (project.stagnationAuditLog) {
+        updateData.stagnationAuditLog = deleteField();
+    }
 
-    onUpdateProject({ ...project, status: newStatus, stagnationAuditLog: undefined });
+    onUpdateProject(project.id, updateData);
     toast({
       title: 'Estado Actualizado',
       description: `El estado de ${project.clientName} cambió a ${statusTranslations[newStatus]}.`,
@@ -341,13 +346,14 @@ export default function ProjectDashboard({
   };
 
   const handlePriorityChange = (projectId: string, newPriority: Priority) => {
+    onUpdateProject(projectId, { priority: newPriority, status: 'INTERNAL_ELABORATION' });
     const project = projects.find(p => p.id === projectId);
-    if (!project) return;
-    onUpdateProject({ ...project, priority: newPriority, status: 'INTERNAL_ELABORATION' });
-    toast({
-      title: 'Prioridad Actualizada',
-      description: `La prioridad de ${project.clientName} cambió a ${priorityTranslations[newPriority]}. El estado se ha actualizado a 'Elaboración Interna'.`,
-    });
+    if(project) {
+        toast({
+          title: 'Prioridad Actualizada',
+          description: `La prioridad de ${project.clientName} cambió a ${priorityTranslations[newPriority]}. El estado se ha actualizado a 'Elaboración Interna'.`,
+        });
+    }
     setSetPriorityModalOpen(false);
   };
 
@@ -362,7 +368,7 @@ export default function ProjectDashboard({
   };
 
   const handleSimulateUpload = (project: Project) => {
-    onUpdateProject({ ...project, quoteUploaded: true, quoteFileName: 'quote.pdf', managerFeedback: undefined });
+    onUpdateProject(project.id, { quoteUploaded: true, quoteFileName: 'quote.pdf', managerFeedback: deleteField() });
     toast({
       title: 'Cotización Cargada',
       description: `Se ha adjuntado una cotización de prueba a ${project.clientName}.`,
@@ -398,9 +404,8 @@ export default function ProjectDashboard({
   };
 
   const handleApproveQuote = (projectId: string) => {
-    const project = projects.find(p => p.id === projectId);
-    if (!project || !isManager) return;
-    onUpdateProject({...project, quoteApproved: true, managerFeedback: undefined });
+    if (!isManager) return;
+    onUpdateProject(projectId, { quoteApproved: true, managerFeedback: deleteField() });
     toast({
       title: 'Cotización Aprobada',
       description: 'La cotización ha sido aprobada y el estado ahora puede ser actualizado.'
@@ -409,10 +414,8 @@ export default function ProjectDashboard({
   }
 
   const handleSendBackQuote = (projectId: string, feedback: string) => {
-    const project = projects.find(p => p.id === projectId);
-    if (!project || !isManager) return;
-    onUpdateProject({
-      ...project,
+    if (!isManager) return;
+    onUpdateProject(projectId, {
       quoteApproved: false,
       status: 'INTERNAL_ELABORATION',
       managerFeedback: feedback
@@ -453,10 +456,7 @@ export default function ProjectDashboard({
   };
 
   const handleSaveAuditLog = (projectId: string, log: string) => {
-      const project = projects.find(p => p.id === projectId);
-      if (!project) return;
-      onUpdateProject({
-          ...project,
+      onUpdateProject(projectId, {
           stagnationAuditLog: log,
       });
       setStagnationModalOpen(false);
@@ -473,23 +473,23 @@ export default function ProjectDashboard({
     notes: string,
     recontactDate?: string
   ) => {
-    const project = projects.find(p => p.id === projectId);
-    if (!project) return;
 
-    onUpdateProject({
-      ...project,
+    onUpdateProject(projectId, {
       status: 'Closed (Lost)',
       reasonForLoss: reason,
       futureAction: action,
       closingNotes: notes,
       futureRecontactDate: recontactDate,
     });
-
+    
+    const project = projects.find(p => p.id === projectId);
+    if(project) {
+        toast({
+          title: 'Auditoría de Pérdida Guardada',
+          description: `El proyecto para ${project.clientName} ha sido marcado como 'Cerrado (Perdido)'.`,
+        });
+    }
     setLossAuditModalOpen(false);
-    toast({
-      title: 'Auditoría de Pérdida Guardada',
-      description: `El proyecto para ${project.clientName} ha sido marcado como 'Cerrado (Perdido)'.`,
-    });
   };
 
   if (!now || areProjectsLoading) {
@@ -796,3 +796,5 @@ export default function ProjectDashboard({
     </>
   );
 }
+
+    
