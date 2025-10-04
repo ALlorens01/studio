@@ -1,17 +1,17 @@
 
 "use client";
 
-import { useState, useCallback, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, doc } from 'firebase/firestore';
-import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { useState, useCallback } from 'react';
+import type { UserProfile, Project } from '@/lib/types';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile } from '@/lib/types';
-import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2 } from 'lucide-react';
+import { useFirestore } from '@/firebase';
+import { addDoc, collection, doc } from 'firebase/firestore';
+import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { addNotification } from '@/lib/notifications';
+
 
 interface DataProviderProps {
     userProfile: UserProfile;
@@ -20,42 +20,22 @@ interface DataProviderProps {
 export default function DataProvider({ userProfile }: DataProviderProps) {
   const firestore = useFirestore();
   const { toast } = useToast();
-
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
   const isManager = userProfile.role === 'manager';
-
-  const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile.role) {
-      return null;
-    }
-
-    if (userProfile.role === 'manager') {
-      return collection(firestore, 'projects');
-    }
-
-    if (userProfile.role === 'sales') {
-      return query(
-        collection(firestore, 'projects'),
-        where('assignedTo.id', '==', userProfile.uid)
-      );
-    }
-    
-    return null;
-  }, [firestore, userProfile.role, userProfile.uid]);
-
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
   
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
     setHighlightedProjectId(projectId);
-    setTimeout(() => setHighlightedProjectId(null), 2000);
+    // Add a timer to remove the highlight after a few seconds
+    setTimeout(() => setHighlightedProjectId(null), 2000); 
   };
-
-  const handleUpdateProject = useCallback((updatedProject: Partial<Project> & { id: string }) => {
+  
+    const handleUpdateProject = useCallback((updatedProject: Partial<Project> & { id: string }) => {
     if (!firestore) return;
     const projectRef = doc(firestore, 'projects', updatedProject.id);
+    // Also update the last interaction date on any update
     const updateData = { ...updatedProject, lastInteractionDate: new Date().toISOString() };
     setDocumentNonBlocking(projectRef, updateData, { merge: true });
   }, [firestore]);
@@ -67,8 +47,10 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     
     try {
         const docRef = await addDoc(projectsCollection, newProjectData);
+        // Set the ID field on the newly created document
         setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
         
+        // Notify manager of new project for review
         addNotification({
             id: `new-proj-${docRef.id}`,
             type: 'new_project',
@@ -96,14 +78,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         });
     }
   }, [firestore, userProfile, toast]);
-  
-  if (areProjectsLoading) {
-     return (
-      <div className="flex h-48 items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      </div>
-    );
-  }
+
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -113,7 +88,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       </TabsList>
       <TabsContent value="dashboard">
         <ProjectDashboard
-          projects={projects || []}
           currentUserProfile={userProfile}
           onUpdateProject={handleUpdateProject}
           onAddProject={handleAddProject}
@@ -123,7 +97,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       {isManager && (
         <TabsContent value="reporting">
           <ReportingView 
-            projects={projects || []}
             onNavigateToProject={handleNavigateToProject}
             currentUserProfile={userProfile}
           />

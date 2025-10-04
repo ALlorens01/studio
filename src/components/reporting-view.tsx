@@ -26,17 +26,16 @@ import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 
 
 type ReportingViewProps = {
-  projects: Project[];
   onNavigateToProject: (projectId: string) => void;
   currentUserProfile: UserProfile;
 };
 
 
-export default function ReportingView({ projects, onNavigateToProject, currentUserProfile }: ReportingViewProps) {
+export default function ReportingView({ onNavigateToProject, currentUserProfile }: ReportingViewProps) {
   const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   
@@ -44,6 +43,13 @@ export default function ReportingView({ projects, onNavigateToProject, currentUs
     const sub = notificationsStore.subscribe(setNotifications);
     return () => sub.unsubscribe();
   }, []);
+
+  const projectsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return collection(firestore, 'projects');
+  }, [firestore]);
+
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
   const usersQuery = useMemoFirebase(() => {
     if (firestore && currentUserProfile.role === 'manager') {
@@ -64,12 +70,14 @@ export default function ReportingView({ projects, onNavigateToProject, currentUs
   }, [currentUserProfile.role, usersData]);
 
   const projectsForReview = useMemo(() => {
+    if (!projects) return [];
       return projects
         .filter(p => p.status === 'REVISION_GERENCIAL')
         .sort((a, b) => parseISO(b.creationDate).getTime() - parseISO(a.creationDate).getTime());
   }, [projects]);
   
   const frozenPipelineProjects = useMemo(() => {
+    if (!projects) return [];
     return projects
       .filter(p => p.status === 'Closed (Lost)' && p.futureRecontactDate)
       .sort((a, b) => parseISO(a.futureRecontactDate!).getTime() - parseISO(b.futureRecontactDate!).getTime());
@@ -79,7 +87,7 @@ export default function ReportingView({ projects, onNavigateToProject, currentUs
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
   
   const salesReport = useMemo((): { user: User; totalQuotes: number; closingRatio: number; }[] => {
-    if (areUsersLoading || salesTeam.length === 0) return [];
+    if (areUsersLoading || salesTeam.length === 0 || !projects) return [];
     return salesTeam.map(user => {
         const userProjects = projects.filter(p => p.assignedTo.id === user.id);
         
@@ -107,6 +115,14 @@ export default function ReportingView({ projects, onNavigateToProject, currentUs
     handleMarkAsRead(notification.id);
     onNavigateToProject(notification.projectId);
   };
+
+  if (areProjectsLoading || areUsersLoading) {
+    return (
+      <div className="flex h-48 items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
