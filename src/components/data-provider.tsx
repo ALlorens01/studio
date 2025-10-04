@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState } from 'react';
 import type { UserProfile, Project } from '@/lib/types';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -19,26 +19,19 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
   const firestore = useFirestore();
   
-  const [projectsQuery, setProjectsQuery] = useState<Query<DocumentData> | null>(null);
-
-  useEffect(() => {
-    if (firestore && userProfile?.role) {
-      let q: Query<DocumentData>;
-      if (userProfile.role === 'manager') {
-        q = collection(firestore, 'projects');
-      } else { // 'sales'
-        q = query(
-          collection(firestore, 'projects'),
-          where('assignedTo.id', '==', userProfile.uid)
-        );
-      }
-      setProjectsQuery(q);
-    } else {
-      setProjectsQuery(null);
+  let projectsQuery: Query<DocumentData> | null = null;
+  if (firestore && userProfile?.role) {
+    if (userProfile.role === 'manager') {
+      projectsQuery = collection(firestore, 'projects');
+    } else { // 'sales'
+      projectsQuery = query(
+        collection(firestore, 'projects'),
+        where('assignedTo.id', '==', userProfile.uid)
+      );
     }
-  }, [firestore, userProfile.uid, userProfile.role]);
+  }
 
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery, !!projectsQuery);
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
   
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
@@ -46,7 +39,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     setTimeout(() => setHighlightedProjectId(null), 2000); 
   };
   
-  if (areProjectsLoading || !projectsQuery) {
+  if (areProjectsLoading) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -81,4 +74,3 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     </Tabs>
   );
 }
-
