@@ -41,9 +41,9 @@ import { cn } from '@/lib/utils';
 import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
-import { useEffect, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { useEffect, useState } from 'react';
+import { useFirestore } from '@/firebase';
+import { collection, getDocs } from 'firebase/firestore';
 
 
 const formSchema = z.object({
@@ -65,6 +65,9 @@ type AddProjectDialogProps = {
 
 export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile }: AddProjectDialogProps) {
   const firestore = useFirestore();
+  const [salesTeam, setSalesTeam] = useState<User[]>([]);
+  const [areUsersLoading, setAreUsersLoading] = useState(false);
+
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -77,31 +80,34 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
 
   const isManager = currentUserProfile.role === 'manager';
 
-  const usersQuery = useMemoFirebase(() => {
-    if (firestore && isManager) {
-      return collection(firestore, 'users');
+  useEffect(() => {
+    if (isManager && firestore) {
+      const fetchUsers = async () => {
+        setAreUsersLoading(true);
+        try {
+          const usersQuery = collection(firestore, 'users');
+          const querySnapshot = await getDocs(usersQuery);
+          const usersData = querySnapshot.docs.map(doc => doc.data() as UserProfile);
+          const sales = usersData
+            .filter(u => u.role === 'sales')
+            .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+          setSalesTeam(sales);
+        } catch (error) {
+          console.error("Error fetching users:", error);
+          // Handle error appropriately, e.g., show a toast
+        } finally {
+          setAreUsersLoading(false);
+        }
+      };
+      fetchUsers();
+    } else if (!isManager) {
+      setSalesTeam([{
+        id: currentUserProfile.uid,
+        name: currentUserProfile.displayName,
+        avatarUrl: currentUserProfile.photoURL,
+      }]);
     }
-    return null;
-  }, [firestore, isManager]);
-  
-  // Conditionally fetch users only if the user is a manager
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(isManager ? usersQuery : null);
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    if (!isManager) {
-        return [{
-          id: currentUserProfile.uid,
-          name: currentUserProfile.displayName,
-          avatarUrl: currentUserProfile.photoURL,
-        }];
-    }
-    return [];
-  }, [isManager, usersData, currentUserProfile]);
+  }, [isManager, firestore, currentUserProfile]);
 
   useEffect(() => {
     if (open) {

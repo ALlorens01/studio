@@ -61,7 +61,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc, getDocs } from 'firebase/firestore';
 
 
 import AddProjectDialog from './add-project-dialog';
@@ -141,6 +141,9 @@ export default function ProjectDashboard({
   const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
+  const [salesTeam, setSalesTeam] = useState<User[]>([]);
+  const [areUsersLoading, setAreUsersLoading] = useState(false);
+
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
 
@@ -163,25 +166,27 @@ export default function ProjectDashboard({
 
   const { data: initialProjects, isLoading: areProjectsLoading, error } = useCollection<Project>(projectsQuery);
 
-
-  const usersQuery = useMemoFirebase(() => {
-    if (firestore && isManager) {
-      return collection(firestore, 'users');
+  useEffect(() => {
+    if (isManager && firestore) {
+      const fetchUsers = async () => {
+        setAreUsersLoading(true);
+        try {
+          const usersQuery = collection(firestore, 'users');
+          const querySnapshot = await getDocs(usersQuery);
+          const usersData = querySnapshot.docs.map(doc => doc.data() as UserProfile);
+          const sales = usersData
+            .filter(u => u.role === 'sales')
+            .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+          setSalesTeam(sales);
+        } catch (error) {
+          console.error("Error fetching users:", error);
+        } finally {
+          setAreUsersLoading(false);
+        }
+      };
+      fetchUsers();
     }
-    return null;
-  }, [firestore, isManager]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(isManager ? usersQuery : null);
-
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    return [];
-  }, [isManager, usersData]);
+  }, [isManager, firestore]);
   
   const projects = initialProjects || [];
 
@@ -791,5 +796,3 @@ export default function ProjectDashboard({
     </>
   );
 }
-
-    

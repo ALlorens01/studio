@@ -25,8 +25,8 @@ import { notificationsStore, markNotificationAsRead } from '@/lib/notifications'
 import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { useFirestore, useCollection } from '@/firebase';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 
 
 type ReportingViewProps = {
@@ -38,6 +38,8 @@ type ReportingViewProps = {
 export default function ReportingView({ onNavigateToProject, currentUserProfile }: ReportingViewProps) {
   const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [salesTeam, setSalesTeam] = useState<User[]>([]);
+  const [areUsersLoading, setAreUsersLoading] = useState(false);
   
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
@@ -46,32 +48,36 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
 
   const isManager = currentUserProfile.role === 'manager';
 
-  const projectsQuery = useMemoFirebase(() => {
+  const projectsQuery = useMemo(() => {
     if (firestore && isManager) {
       return collection(firestore, 'projects');
     }
     return null;
   }, [firestore, isManager]);
 
-  const { data: projects, isLoading: areProjectsLoading, error } = useCollection<Project>(isManager ? projectsQuery : null);
+  const { data: projects, isLoading: areProjectsLoading, error } = useCollection<Project>(projectsQuery);
 
-  const usersQuery = useMemoFirebase(() => {
-    if (firestore && isManager) {
-      return collection(firestore, 'users');
+  useEffect(() => {
+    if (isManager && firestore) {
+      const fetchUsers = async () => {
+        setAreUsersLoading(true);
+        try {
+          const usersQuery = collection(firestore, 'users');
+          const querySnapshot = await getDocs(usersQuery);
+          const usersData = querySnapshot.docs.map(doc => doc.data() as UserProfile);
+          const sales = usersData
+            .filter(u => u.role === 'sales')
+            .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+          setSalesTeam(sales);
+        } catch (error) {
+          console.error("Error fetching users:", error);
+        } finally {
+          setAreUsersLoading(false);
+        }
+      };
+      fetchUsers();
     }
-    return null;
-  }, [firestore, isManager]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(isManager ? usersQuery : null);
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    return [];
-  }, [isManager, usersData]);
+  }, [isManager, firestore]);
 
   const projectsForReview = useMemo(() => {
       if (!projects) return [];
@@ -120,7 +126,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     onNavigateToProject(notification.projectId);
   };
 
-  if (areProjectsLoading || areUsersLoading) {
+  if (areProjectsLoading) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -303,5 +309,3 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     </div>
   );
 }
-
-    
