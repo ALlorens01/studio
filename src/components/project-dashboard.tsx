@@ -171,7 +171,8 @@ export default function ProjectDashboard({
     return null;
   }, [firestore, isManager]);
 
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(isManager ? usersQuery : null);
+
 
   const salesTeam = useMemo((): User[] => {
     if (isManager && usersData) {

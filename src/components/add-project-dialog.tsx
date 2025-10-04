@@ -42,7 +42,7 @@ import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
 import { useEffect, useMemo } from 'react';
-import { useFirestore, useCollection } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 
 
@@ -77,14 +77,15 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
 
   const isManager = currentUserProfile.role === 'manager';
 
-  const usersQuery = useMemo(() => {
+  const usersQuery = useMemoFirebase(() => {
     if (firestore && isManager) {
       return collection(firestore, 'users');
     }
     return null;
   }, [firestore, isManager]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+  
+  // Conditionally fetch users only if the user is a manager
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(isManager ? usersQuery : null);
 
   const salesTeam = useMemo((): User[] => {
     if (isManager && usersData) {

@@ -53,7 +53,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     return null;
   }, [firestore, isManager]);
 
-  const { data: projects, isLoading: areProjectsLoading, error } = useCollection<Project>(projectsQuery);
+  const { data: projects, isLoading: areProjectsLoading, error } = useCollection<Project>(isManager ? projectsQuery : null);
 
   const usersQuery = useMemoFirebase(() => {
     if (firestore && isManager) {
@@ -62,7 +62,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     return null;
   }, [firestore, isManager]);
 
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(isManager ? usersQuery : null);
 
   const salesTeam = useMemo((): User[] => {
     if (isManager && usersData) {
@@ -130,6 +130,10 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
   
   if (error) {
     throw error;
+  }
+  
+  if (!isManager) {
+    return null; // Should not happen if routing is correct, but as a safeguard.
   }
 
   return (
