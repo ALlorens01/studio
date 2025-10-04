@@ -141,9 +141,9 @@ export default function ProjectDashboard({
   const [isLossAuditModalOpen, setLossAuditModalOpen] = useState(false);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
   const [now, setNow] = useState<Date | null>(null);
+  const [salesTeam, setSalesTeam] = useState<User[]>([]);
   
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterAssignee, setFilterAssignee] = useState('all');
   const [filterPriority, setFilterPriority] = useState<Priority | 'all'>('all');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
@@ -191,6 +191,25 @@ export default function ProjectDashboard({
     }, 60000); 
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (isManager && firestore) {
+      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+      const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
+        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+        const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+        setSalesTeam(sales);
+      }, (error) => {
+        console.error("Error fetching users:", error);
+         const permissionError = new FirestorePermissionError({
+          path: 'users',
+          operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+      });
+      return () => unsubscribe();
+    }
+  }, [isManager, firestore]);
 
   const onUpdateProject = useCallback((projectId: string, updateData: Partial<Omit<Project, 'id'>>) => {
       if (!firestore) return;
@@ -262,12 +281,9 @@ export default function ProjectDashboard({
       )
       .filter(
         (project) =>
-          filterAssignee === 'all' || project.assignedTo.id === filterAssignee
-      ).filter(
-        (project) =>
           filterPriority === 'all' || project.priority === filterPriority
       );
-  }, [projects, searchQuery, filterAssignee, filterPriority]);
+  }, [projects, searchQuery, filterPriority]);
 
   useEffect(() => {
     if (highlightedProjectId && filteredProjects.find(p => p.id === highlightedProjectId)) {
@@ -573,7 +589,7 @@ export default function ProjectDashboard({
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
                   type="search"
-                  placeholder="Filtrar por cliente, persona, prioridad..."
+                  placeholder="Filtrar por cliente o título..."
                   className="pl-8"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -794,6 +810,7 @@ export default function ProjectDashboard({
           onOpenChange={setAddDialogOpen} 
           onAddProject={onAddProject} 
           currentUserProfile={currentUserProfile}
+          salesTeam={salesTeam}
         />
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
@@ -804,5 +821,3 @@ export default function ProjectDashboard({
     </>
   );
 }
-
-    

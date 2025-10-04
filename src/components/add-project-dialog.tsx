@@ -42,10 +42,6 @@ import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
 import { useEffect, useState } from 'react';
-import { useFirestore } from '@/firebase';
-import { collection, getDocs, onSnapshot, where, query } from 'firebase/firestore';
-import { FirestorePermissionError } from '@/firebase/errors';
-import { errorEmitter } from '@/firebase/error-emitter';
 
 
 const formSchema = z.object({
@@ -63,13 +59,11 @@ type AddProjectDialogProps = {
   onOpenChange: (open: boolean) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   currentUserProfile: UserProfile;
+  salesTeam: User[];
 };
 
-export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile }: AddProjectDialogProps) {
-  const firestore = useFirestore();
-  const [salesTeam, setSalesTeam] = useState<User[]>([]);
-  const [areUsersLoading, setAreUsersLoading] = useState(false);
-
+export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile, salesTeam }: AddProjectDialogProps) {
+  
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -83,33 +77,6 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
   const isManager = currentUserProfile.role === 'manager';
 
   useEffect(() => {
-    if (isManager && firestore) {
-      setAreUsersLoading(true);
-      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
-      
-      const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
-        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
-        const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-        setSalesTeam(sales);
-        setAreUsersLoading(false);
-      }, (error) => {
-        console.error("Error fetching users:", error);
-        const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
-        errorEmitter.emit('permission-error', permissionError);
-        setAreUsersLoading(false);
-      });
-
-      return () => unsubscribe();
-    } else if (!isManager) {
-      setSalesTeam([{
-        id: currentUserProfile.uid,
-        name: currentUserProfile.displayName,
-        avatarUrl: currentUserProfile.photoURL,
-      }]);
-    }
-  }, [isManager, firestore, currentUserProfile]);
-
-  useEffect(() => {
     if (open) {
       form.reset();
       if (!isManager) {
@@ -120,7 +87,8 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
 
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    const assignedToUser = salesTeam.find(u => u.id === values.assignedToId);
+    const assignedUserList = isManager ? salesTeam : [{ id: currentUserProfile.uid, name: currentUserProfile.displayName, avatarUrl: currentUserProfile.photoURL }];
+    const assignedToUser = assignedUserList.find(u => u.id === values.assignedToId);
     
     if (!assignedToUser) {
         console.error("Selected salesperson not found.");
@@ -203,20 +171,14 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
                         <FormLabel>Asignado a</FormLabel>
                           <Select onValueChange={field.onChange} defaultValue={field.value}>
                             <FormControl>
-                              <SelectTrigger disabled={areUsersLoading}>
-                                <SelectValue placeholder={areUsersLoading ? "Cargando..." : "Seleccione un vendedor"} />
+                              <SelectTrigger>
+                                <SelectValue placeholder={"Seleccione un vendedor"} />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {areUsersLoading ? (
-                                <div className="flex items-center justify-center p-2">
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                </div>
-                              ) : (
-                                salesTeam.map(user => (
-                                  <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
-                                ))
-                              )}
+                              {salesTeam.map(user => (
+                                <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                              ))}
                             </SelectContent>
                           </Select>
                         <FormMessage />
@@ -328,5 +290,3 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
     </Dialog>
   );
 }
-
-    
