@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import Image from 'next/image';
 import {
   Table,
   TableBody,
@@ -60,7 +61,7 @@ import { es } from 'date-fns/locale';
 import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore } from '@/firebase';
 import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc, getDocs, deleteField } from 'firebase/firestore';
 
 
@@ -127,6 +128,9 @@ export default function ProjectDashboard({
   currentUserProfile,
 }: ProjectDashboardProps) {
   const firestore = useFirestore();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [areProjectsLoading, setAreProjectsLoading] = useState(true);
+  
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
   const [isStagnationModalOpen, setStagnationModalOpen] = useState(false);
@@ -149,23 +153,33 @@ export default function ProjectDashboard({
 
   const { toast } = useToast();
 
-  const projectsQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+  useEffect(() => {
+    if (!firestore) return;
 
+    let q: Query | null = null;
     if (currentUserProfile.role === 'manager') {
-      return collection(firestore, 'projects');
+      q = collection(firestore, 'projects');
     } else if (currentUserProfile.role === 'sales') {
-      return query(
+      q = query(
         collection(firestore, 'projects'),
         where('assignedTo.id', '==', currentUserProfile.uid)
       );
     }
-    return null; // Return null if role is not determined yet
+    
+    if (q) {
+      getDocs(q).then(snapshot => {
+        const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
+        setProjects(projectsData);
+        setAreProjectsLoading(false);
+      }).catch(error => {
+        console.error("Error fetching projects: ", error);
+        setAreProjectsLoading(false);
+      });
+    } else {
+      setAreProjectsLoading(false);
+    }
   }, [firestore, currentUserProfile.uid, currentUserProfile.role]);
-
-
-  const { data: initialProjects, isLoading: areProjectsLoading, error } = useCollection<Project>(projectsQuery);
-
+  
   useEffect(() => {
     if (isManager && firestore) {
       const fetchUsers = async () => {
@@ -188,8 +202,6 @@ export default function ProjectDashboard({
     }
   }, [isManager, firestore]);
   
-  const projects = initialProjects || [];
-
   useEffect(() => {
     setNow(new Date());
     const timer = setInterval(() => {
@@ -203,6 +215,9 @@ export default function ProjectDashboard({
       const projectRef = doc(firestore, 'projects', projectId);
       const dataWithTimestamp = { ...updateData, lastInteractionDate: new Date().toISOString() };
       updateDocumentNonBlocking(projectRef, dataWithTimestamp);
+      // Optimistically update local state
+      setProjects(prevProjects => prevProjects.map(p => p.id === projectId ? { ...p, ...dataWithTimestamp } : p));
+
   }, [firestore]);
 
 
@@ -212,7 +227,11 @@ export default function ProjectDashboard({
     
     try {
         const docRef = await addDoc(projectsCollection, newProjectData);
+        const newProject = { ...newProjectData, id: docRef.id };
         setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
+        
+        // Optimistically update local state
+        setProjects(prev => [...prev, newProject]);
         
         addNotification({
             id: `new-proj-${docRef.id}`,
@@ -361,6 +380,7 @@ export default function ProjectDashboard({
     if (!firestore) return;
     const projectRef = doc(firestore, 'projects', projectId);
     deleteDocumentNonBlocking(projectRef);
+    setProjects(prev => prev.filter(p => p.id !== projectId));
     toast({
       title: 'Proyecto Eliminado',
       description: `El proyecto ha sido eliminado.`,
@@ -491,6 +511,12 @@ export default function ProjectDashboard({
     }
     setLossAuditModalOpen(false);
   };
+  
+  const getClientLogoUrl = (clientName: string) => {
+    const domain = clientName.toLowerCase().replace(/[^a-z0-9]/g, '') + '.com';
+    return `https://logo.clearbit.com/${domain}`;
+  };
+
 
   if (!now || areProjectsLoading) {
     return (
@@ -500,12 +526,6 @@ export default function ProjectDashboard({
     );
   }
   
-  if (error) {
-    // This will be caught by the Next.js error boundary
-    // In a real app, you might want a more graceful UI here.
-    throw error;
-  }
-
   return (
     <>
       <div className="space-y-4">
@@ -665,13 +685,28 @@ export default function ProjectDashboard({
                     )}
                   >
                     <TableCell className="font-medium">
-                      <div>{project.clientName}</div>
-                      <div className="text-xs text-muted-foreground">{project.quoteTitle}</div>
+                      <div className="flex items-center gap-2">
+                        <Image
+                          src={getClientLogoUrl(project.clientName)}
+                          alt={`${project.clientName} logo`}
+                          width={24}
+                          height={24}
+                          className="h-6 w-6 object-contain rounded-sm"
+                          unoptimized // Using a third-party optimizer
+                          onError={(e) => {
+                            const target = e.target as HTMLImageElement;
+                            target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(project.clientName)}&background=random&size=32`;
+                            target.onerror = null;
+                          }}
+                        />
+                        <span>{project.clientName}</span>
+                      </div>
+                      <div className="text-xs text-muted-foreground pl-8 mt-1">{project.quoteTitle}</div>
                       {followUpPrompt && (
-                        <div className="text-xs text-blue-600 mt-1 italic">{followUpPrompt}</div>
+                        <div className="text-xs text-blue-600 mt-1 italic pl-8">{followUpPrompt}</div>
                       )}
                       {project.managerFeedback && (
-                         <div className="text-xs text-yellow-700 mt-2 p-2 bg-yellow-100 rounded-md border border-yellow-200">
+                         <div className="text-xs text-yellow-700 mt-2 p-2 bg-yellow-100 rounded-md border border-yellow-200 ml-8">
                            <p className="font-semibold flex items-center gap-1"><MessageSquareWarning className="h-4 w-4" /> Comentarios del Gerente:</p>
                            <p className="italic">"{project.managerFeedback}"</p>
                          </div>
@@ -796,5 +831,3 @@ export default function ProjectDashboard({
     </>
   );
 }
-
-    
