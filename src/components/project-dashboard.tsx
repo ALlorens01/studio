@@ -71,7 +71,7 @@ import StagnationAuditModal from './stagnation-audit-modal';
 import ReviewQuoteModal from './review-quote-modal';
 import SetPriorityModal from './set-priority-modal';
 import LossAuditModal from './loss-audit-modal';
-import { setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { setDocumentNonBlocking, deleteDocumentNonBlocking, updateDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { addNotification } from '@/lib/notifications';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
@@ -231,10 +231,9 @@ export default function ProjectDashboard({
     if (!firestore) return;
     const projectsCollection = collection(firestore, 'projects');
     
-    try {
-        const docRef = await addDoc(projectsCollection, newProjectData);
-        // The optimistic update will be handled by the onSnapshot listener
-        
+    const docRef = await addDocumentNonBlocking(projectsCollection, newProjectData);
+
+    if (docRef) {
         addNotification({
             id: `new-proj-${docRef.id}`,
             type: 'new_project',
@@ -253,14 +252,8 @@ export default function ProjectDashboard({
             title: 'Proyecto Enviado a Revisión',
             description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
         });
-    } catch(e) {
-        console.error("Error adding project: ", e);
-        const permissionError = new FirestorePermissionError({
-          path: 'projects',
-          operation: 'create',
-          requestResourceData: newProjectData,
-        });
-        errorEmitter.emit('permission-error', permissionError);
+    } else {
+        // The error is handled by addDocumentNonBlocking, but we can show a generic toast
         toast({
             variant: "destructive",
             title: "Error al añadir proyecto",
@@ -821,3 +814,4 @@ export default function ProjectDashboard({
     </>
   );
 }
+
