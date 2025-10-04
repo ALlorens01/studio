@@ -39,7 +39,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             where('assignedTo.id', '==', userProfile.uid)
         );
     }
-  }, [firestore, userProfile.role, userProfile.uid]);
+  }, [firestore, userProfile]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
   
@@ -48,7 +48,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       return collection(firestore, 'users');
     }
     return null;
-  }, [firestore, userProfile.role]);
+  }, [firestore, userProfile]);
 
   const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
 
