@@ -22,15 +22,13 @@ import {FirestorePermissionError} from '@/firebase/errors';
  */
 export function setDocumentNonBlocking<T>(docRef: DocumentReference<T>, data: WithFieldValue<T>, options?: SetOptions) {
   const promise = options ? setDoc(docRef, data, options) : setDoc(docRef, data);
-  promise.catch(error => {
-    errorEmitter.emit(
-      'permission-error',
-      new FirestorePermissionError({
+  promise.catch(serverError => {
+    const permissionError = new FirestorePermissionError({
         path: docRef.path,
         operation: options && 'merge' in options ? 'update' : 'create',
         requestResourceData: data,
-      })
-    )
+    });
+    errorEmitter.emit('permission-error', permissionError);
   })
 }
 
@@ -42,15 +40,13 @@ export function setDocumentNonBlocking<T>(docRef: DocumentReference<T>, data: Wi
  */
 export function addDocumentNonBlocking<T extends WithFieldValue<DocumentData>>(colRef: CollectionReference<T>, data: T) {
   const promise = addDoc(colRef, data)
-    .catch(error => {
-      errorEmitter.emit(
-        'permission-error',
-        new FirestorePermissionError({
+    .catch(serverError => {
+      const permissionError = new FirestorePermissionError({
           path: colRef.path,
           operation: 'create',
           requestResourceData: data,
-        })
-      )
+      });
+      errorEmitter.emit('permission-error', permissionError);
     });
   return promise;
 }
@@ -60,17 +56,15 @@ export function addDocumentNonBlocking<T extends WithFieldValue<DocumentData>>(c
  * Initiates an updateDoc operation for a document reference.
  * Does NOT await the write operation internally.
  */
-export function updateDocumentNonBlocking<T>(docRef: DocumentReference<T>, data: UpdateData<T>) {
+export function updateDocumentNonBlocking<T extends DocumentData>(docRef: DocumentReference<T>, data: UpdateData<T>) {
   updateDoc(docRef, data)
-    .catch(error => {
-      errorEmitter.emit(
-        'permission-error',
-        new FirestorePermissionError({
+    .catch(serverError => {
+       const permissionError = new FirestorePermissionError({
           path: docRef.path,
           operation: 'update',
           requestResourceData: data,
-        })
-      )
+      });
+      errorEmitter.emit('permission-error', permissionError);
     });
 }
 
@@ -81,14 +75,12 @@ export function updateDocumentNonBlocking<T>(docRef: DocumentReference<T>, data:
  */
 export function deleteDocumentNonBlocking(docRef: DocumentReference) {
   deleteDoc(docRef)
-    .catch(error => {
-      errorEmitter.emit(
-        'permission-error',
-        new FirestorePermissionError({
+    .catch(serverError => {
+       const permissionError = new FirestorePermissionError({
           path: docRef.path,
           operation: 'delete',
-        })
-      )
+      });
+      errorEmitter.emit('permission-error', permissionError);
     });
 }
 
