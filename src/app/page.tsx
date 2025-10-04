@@ -1,23 +1,21 @@
 
 "use client";
 
-import { useState, useCallback, useMemo } from 'react';
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, query, where } from 'firebase/firestore';
+import { useState, useCallback } from 'react';
+import { useUser, useFirestore } from '@/firebase';
+import { doc } from 'firebase/firestore';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase/provider';
-import { setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 import AppHeader from '@/components/app-header';
-import ProjectDashboard from '@/components/project-dashboard';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile, User } from '@/lib/types';
-import { addNotification } from '@/lib/notifications';
+import DataProvider from '@/components/data-provider';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import RoleSelectionModal from '@/components/role-selection-modal';
+import type { UserProfile } from '@/lib/types';
+
 
 export default function Home() {
   const { user, profile: userProfile, isLoading: isUserLoading } = useUser();
@@ -26,31 +24,6 @@ export default function Home() {
   const { toast } = useToast();
 
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [activeTab, setActiveTab] = useState('dashboard');
-  const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
-
-  const isManager = userProfile?.role === 'manager';
-
-  const projectsQuery = useMemoFirebase(() => {
-    // This is the critical fix.
-    // We must wait until we have the firestore instance AND the user profile with a confirmed role.
-    if (!firestore || !userProfile?.role) {
-      return null;
-    }
-
-    if (userProfile.role === 'manager') {
-      // Managers can see all projects.
-      return collection(firestore, 'projects');
-    } else {
-      // Sales users can only see projects assigned to them.
-      return query(
-        collection(firestore, 'projects'),
-        where('assignedTo.id', '==', userProfile.uid)
-      );
-    }
-  }, [firestore, userProfile?.role, userProfile?.uid]);
-
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
   const handleLogin = async () => {
     if (!auth) return;
@@ -94,49 +67,6 @@ export default function Home() {
       description: `Your role has been set to ${role}.`,
     });
   };
-
-  const handleNavigateToProject = (projectId: string) => {
-    setActiveTab('dashboard');
-    setHighlightedProjectId(projectId);
-    setTimeout(() => setHighlightedProjectId(null), 2000);
-  };
-
-  const handleUpdateProject = useCallback((updatedProject: Partial<Project> & { id: string }) => {
-    if (!firestore) return;
-    const projectRef = doc(firestore, 'projects', updatedProject.id);
-    const updateData = { ...updatedProject, lastInteractionDate: new Date().toISOString() };
-    setDocumentNonBlocking(projectRef, updateData, { merge: true });
-  }, [firestore]);
-
-
-  const handleAddProject = useCallback(async (newProjectData: Omit<Project, 'id'>) => {
-    if (!firestore || !userProfile) return;
-    const projectsCollection = collection(firestore, 'projects');
-    
-    const docRef = await addDocumentNonBlocking(projectsCollection, newProjectData);
-    if (docRef) {
-        setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
-        
-        addNotification({
-            id: `new-proj-${docRef.id}`,
-            type: 'new_project',
-            message: `Nuevo proyecto '${newProjectData.quoteTitle}' para ${newProjectData.clientName} está listo para su revisión.`,
-            projectId: docRef.id,
-            requestor: {
-                id: userProfile.uid,
-                name: userProfile.displayName,
-                avatarUrl: userProfile.photoURL,
-            },
-            date: new Date().toISOString(),
-            read: false,
-        });
-
-        toast({
-            title: 'Proyecto Enviado a Revisión',
-            description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
-        });
-    }
-  }, [firestore, userProfile, toast]);
   
   if (isUserLoading) {
      return (
@@ -168,46 +98,15 @@ export default function Home() {
   if (!userProfile?.role) {
     return <RoleSelectionModal onSelectRole={handleSetRole} />;
   }
-  
-  // This gate ensures we don't render the dashboard until we have the user's profile
-  // and have at least attempted to load their projects by having a valid query.
-  if (areProjectsLoading && projectsQuery) {
-    return (
-     <div className="flex h-screen items-center justify-center">
-       <Loader2 className="h-16 w-16 animate-spin text-primary" />
-     </div>
-   );
- }
 
+  // Once user and profile are loaded, delegate data-fetching to DataProvider
   return (
     <div className="flex min-h-screen w-full flex-col">
       <AppHeader userProfile={userProfile} onLogout={handleLogout} />
       <main className="flex flex-1 flex-col gap-4 p-4 md:gap-8 md:p-8">
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className={`grid w-full ${isManager ? 'grid-cols-2 md:w-[400px]' : 'grid-cols-1 md:w-[200px]'}`}>
-            <TabsTrigger value="dashboard">Panel de Proyectos</TabsTrigger>
-            {isManager && <TabsTrigger value="reporting">Vista de Informes</TabsTrigger>}
-          </TabsList>
-          <TabsContent value="dashboard">
-            <ProjectDashboard
-              projects={projects || []}
-              currentUserProfile={userProfile}
-              onUpdateProject={handleUpdateProject}
-              onAddProject={handleAddProject}
-              highlightedProjectId={highlightedProjectId}
-            />
-          </TabsContent>
-          {isManager && (
-            <TabsContent value="reporting">
-              <ReportingView 
-                projects={projects || []}
-                onNavigateToProject={handleNavigateToProject}
-                currentUserProfile={userProfile}
-              />
-            </TabsContent>
-          )}
-        </Tabs>
+        <DataProvider userProfile={userProfile} />
       </main>
     </div>
   );
 }
+
