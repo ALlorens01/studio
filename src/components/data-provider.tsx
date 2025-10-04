@@ -8,7 +8,7 @@ import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile, User } from '@/lib/types';
+import type { Project, UserProfile } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
@@ -28,18 +28,22 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
 
   const projectsQuery = useMemoFirebase(() => {
     if (!firestore || !userProfile.role) {
-        return null;
+      return null;
+    }
+
+    if (userProfile.role === 'manager') {
+      return collection(firestore, 'projects');
+    }
+
+    if (userProfile.role === 'sales') {
+      return query(
+        collection(firestore, 'projects'),
+        where('assignedTo.id', '==', userProfile.uid)
+      );
     }
     
-    if (userProfile.role === 'manager') {
-        return collection(firestore, 'projects');
-    } else {
-        return query(
-            collection(firestore, 'projects'),
-            where('assignedTo.id', '==', userProfile.uid)
-        );
-    }
-  }, [firestore, userProfile.uid, userProfile.role]);
+    return null;
+  }, [firestore, userProfile.role, userProfile.uid]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
   
