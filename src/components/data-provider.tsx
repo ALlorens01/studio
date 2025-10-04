@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { Loader2 } from 'lucide-react';
 import { useFirestore, useCollection } from '@/firebase';
-import { collection, query, where, Query, DocumentData, getDocs } from 'firebase/firestore';
+import { collection, query, where, Query, DocumentData } from 'firebase/firestore';
 
 interface DataProviderProps {
     userProfile: UserProfile;
@@ -22,7 +22,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [projectsQuery, setProjectsQuery] = useState<Query<DocumentData> | null>(null);
 
   useEffect(() => {
-    if (firestore && userProfile.role) {
+    if (firestore && userProfile?.role) {
       let q: Query<DocumentData>;
       if (userProfile.role === 'manager') {
         q = collection(firestore, 'projects');
@@ -33,8 +33,10 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         );
       }
       setProjectsQuery(q);
+    } else {
+      setProjectsQuery(null);
     }
-  }, [firestore, userProfile.role, userProfile.uid]);
+  }, [firestore, userProfile]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery, !!projectsQuery);
   
@@ -44,7 +46,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     setTimeout(() => setHighlightedProjectId(null), 2000); 
   };
   
-  if (areProjectsLoading) {
+  if (areProjectsLoading || !projectsQuery) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -79,3 +81,4 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     </Tabs>
   );
 }
+
