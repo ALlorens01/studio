@@ -7,8 +7,8 @@ import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { Loader2 } from 'lucide-react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, Query } from 'firebase/firestore';
+import { useFirestore, useCollection } from '@/firebase';
+import { collection, query, where, Query, DocumentData } from 'firebase/firestore';
 
 interface DataProviderProps {
     userProfile: UserProfile;
@@ -19,25 +19,31 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
   const firestore = useFirestore();
 
-  // 1. queryToRun starts as null. No query is run on initial render.
-  const [queryToRun, setQueryToRun] = useState<Query | null>(null);
+  // The query will start as null and will only be set when we have a valid user profile.
+  const [projectsQuery, setProjectsQuery] = useState<Query<DocumentData, DocumentData> | null>(null);
 
-  // 2. This effect runs only when userProfile is stable and loaded.
+  // This effect will run whenever the userProfile changes.
+  // It is responsible for creating the correct query based on the user's role.
   useEffect(() => {
-    if (firestore && userProfile.uid && userProfile.role) {
+    if (firestore && userProfile?.uid && userProfile.role) {
       if (userProfile.role === 'manager') {
-        setQueryToRun(collection(firestore, 'projects'));
+        // Managers can see all projects.
+        setProjectsQuery(collection(firestore, 'projects'));
       } else if (userProfile.role === 'sales') {
-        setQueryToRun(query(
+        // Salespeople can only see projects assigned to them.
+        setProjectsQuery(query(
           collection(firestore, 'projects'),
           where('assignedTo.id', '==', userProfile.uid)
         ));
       }
+    } else {
+      // If there's no valid profile, ensure the query is null.
+      setProjectsQuery(null);
     }
-  }, [firestore, userProfile.uid, userProfile.role]);
-  
-  // 3. useCollection is only given a non-null query after the effect above runs.
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(queryToRun);
+  }, [firestore, userProfile]); // Dependencies ensure this runs only when needed.
+
+  // The useCollection hook will now only run when projectsQuery is not null.
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
@@ -45,8 +51,8 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     setTimeout(() => setHighlightedProjectId(null), 2000); 
   };
   
-  // 4. A clear loading state is shown while the query is being prepared or running.
-  if (areProjectsLoading || !queryToRun) {
+  // Show a loading indicator if we are waiting for the query to be built or the data to be fetched.
+  if (areProjectsLoading || !projectsQuery) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
