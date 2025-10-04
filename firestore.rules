@@ -1,102 +1,80 @@
 /**
- * @fileOverview Firestore Security Rules for Sales Management Assistant.
- *
- * Core Philosophy:
- * This ruleset enforces a role-based access control model.
- * Users can only read their own profile data.
- * Listing users is disallowed.
- * Projects are secured so that only managers can create, update or delete them.
- * Sales users can create new projects but can only update or delete projects assigned to them.
- * Everyone can read projects (get and list operations).
+ * @file Firestore Security Rules
+ * @description This ruleset enforces a role-based access control model with ownership for user profiles.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles.
- * - /projects/{projectId}: Stores project data.
+ * - /users/{userId}: Stores user profiles. Access is restricted to the owning user.
+ * - /projects/{projectId}: Stores project data. Write access is restricted to managers.
  *
  * Key Security Decisions:
- * - User listing is explicitly denied for security reasons.
- * - Projects are publicly readable, but writes are restricted based on user role and project ownership.
+ * - Users can only read and write their own profile data.
+ * - Only authenticated managers can create, update, and delete project data.
+ * - Listing of users is forbidden.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Secures user profiles, allowing only the owner to read and write.
+     * @description Enforces user-ownership for user profiles.
      * @path /users/{userId}
-     * @allow (get, create, update, delete) User 'XBf2kKAKOLTcFFFEkNxJjYlZkU82' can access their own profile.
-     * @deny (get, create, update, delete) User 'OTHER_USER_ID' cannot access User 'XBf2kKAKOLTcFFFEkNxJjYlZkU82' profile.
-     * @principle Enforces document ownership for user data.
+     * @allow (get, create, update, delete, list) if the user is the owner of the profile.
+     * @deny (create) if the user ID in the path does not match the authenticated user's ID.
+     * @deny (update, delete) if the user is not the owner of the profile.
+     * @principle Enforces document ownership and validates relational integrity for user profiles.
      */
     match /users/{userId} {
-      // Function to check if the user is signed in
+      // Helper function to check if the user is signed in
       function isSignedIn() {
         return request.auth != null;
       }
 
-      // Function to check if the user is the owner of the document
+      // Helper function to check if the user is the owner of the document
       function isOwner(userId) {
-        return isSignedIn() && request.auth.uid == userId;
+        return request.auth.uid == userId;
       }
 
-      // Function to check if the user is an existing owner of the document
+      // Helper function to check if the user is the owner of the existing document
       function isExistingOwner(userId) {
         return isOwner(userId) && resource != null;
       }
-      
-      allow get: if isOwner(userId);
-      allow list: if false; // Listing users is not permitted
 
-      // Allow a user to create their own profile, but only if the UID matches.
-      allow create: if isOwner(userId) && request.resource.data.uid == userId;
-      // Prevent updates that change the user ID
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
       allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Secures project data. Everyone can read projects (get and list). Managers can create, update and delete all projects. Sales users can create projects, but only update/delete projects assigned to them.
+     * @description Manages access to projects, allowing only managers to create, update, and delete.
      * @path /projects/{projectId}
-     * @allow (get, list) Any user can read project data.
-     * @allow (create, update, delete) Manager can create, update and delete any project.
-     * @allow (create) Sales users can create projects.
-     * @allow (update, delete) Sales user can update and delete project when assigned to them.
-     * @deny (create, update, delete) Unauthorized users cannot modify project data.
-     * @principle Enforces role-based access control for project data.
+     * @allow (get, list) for all authenticated users.
+     * @allow (create, update, delete) for users with the "manager" role.
+     * @deny (create, update, delete) for users without the "manager" role.
+     * @principle Restricts write access to projects based on user role.
      */
     match /projects/{projectId} {
-      // Function to check if the user is signed in
+       // Helper function to check if the user is signed in
       function isSignedIn() {
         return request.auth != null;
       }
 
-      // Function to check if the user is a manager
+      // Helper function to check if the user is the manager of the document
       function isManager() {
-        return isSignedIn() && request.auth.token.role == 'manager';
+        return request.auth.token.role == "manager";
       }
 
-      // Function to check if the user is a sales user
-      function isSales() {
-        return isSignedIn() && request.auth.token.role == 'sales';
+      // Helper function to check if the user is the manager of the existing document
+      function isExistingManager() {
+        return isManager() && resource != null;
       }
 
-      // Function to check if the project is assigned to the current user
-      function isProjectAssignedToUser() {
-        return isSignedIn() && resource.data.assignedTo.id == request.auth.uid;
-      }
-
-       // Function to check if the user is an existing owner of the document
-      function isExistingProjectAssignedToUser() {
-        return isProjectAssignedToUser() && resource != null;
-      }
-
-      // Allow anyone to read project data
-      allow get, list: if true;
-
-      // Only managers can create, update or delete all projects
-      allow create: if isSignedIn() && (isManager() || (isSales()));
-      allow update: if isManager() || isExistingProjectAssignedToUser();
-      allow delete: if isManager() || isExistingProjectAssignedToUser();
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isManager();
+      allow update: if isExistingManager();
+      allow delete: if isExistingManager();
     }
   }
 }
