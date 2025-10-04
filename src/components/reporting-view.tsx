@@ -2,6 +2,8 @@
 "use client";
 
 import { useMemo, useEffect, useState } from 'react';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
 import {
   Card,
   CardContent,
@@ -29,13 +31,32 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 type ReportingViewProps = {
   projects: Project[];
   onNavigateToProject: (projectId: string) => void;
-  salesTeam: User[];
-  areUsersLoading: boolean;
+  currentUserProfile: UserProfile;
 };
 
 
-export default function ReportingView({ projects, onNavigateToProject, salesTeam, areUsersLoading }: ReportingViewProps) {
+export default function ReportingView({ projects, onNavigateToProject, currentUserProfile }: ReportingViewProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const firestore = useFirestore();
+  const isManager = currentUserProfile.role === 'manager';
+  
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    return [];
+  }, [isManager, usersData]);
   
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
@@ -254,3 +275,5 @@ export default function ReportingView({ projects, onNavigateToProject, salesTeam
     </div>
   );
 }
+
+    

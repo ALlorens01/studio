@@ -31,17 +31,14 @@ export default function Home() {
 
   const isManager = userProfile?.role === 'manager';
 
-  // This is the definitive, role-based query for projects.
-  // It will not execute until the user profile and role are loaded.
   const projectsQuery = useMemoFirebase(() => {
     if (!firestore || !userProfile?.role) {
-      return null; // Return null if firestore or role is not ready
+      return null;
     }
 
     if (isManager) {
       return collection(firestore, 'projects');
     } else {
-      // For sales users, query only their projects.
       return query(
         collection(firestore, 'projects'),
         where('assignedTo.id', '==', userProfile.uid)
@@ -50,33 +47,6 @@ export default function Home() {
   }, [firestore, userProfile?.role, userProfile?.uid, isManager]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
-
-  // This query is ONLY for managers and will not run for sales users.
-  const usersQuery = useMemoFirebase(() => {
-    // Only construct the query if the user is a manager.
-    if (firestore && isManager) {
-      return collection(firestore, 'users');
-    }
-    return null; // Return null for non-managers to prevent any query from running.
-  }, [firestore, isManager]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    if (!isManager && userProfile) {
-        return [{
-          id: userProfile.uid,
-          name: userProfile.displayName,
-          avatarUrl: userProfile.photoURL,
-        }];
-    }
-    return [];
-  }, [isManager, usersData, userProfile]);
 
   const handleLogin = async () => {
     if (!auth) return;
@@ -164,7 +134,6 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  // Master loading gate. Ensures we have a user and a role before proceeding.
   if (isUserLoading || (user && !userProfile)) {
      return (
       <div className="flex h-screen items-center justify-center">
@@ -196,8 +165,7 @@ export default function Home() {
     return <RoleSelectionModal onSelectRole={handleSetRole} />;
   }
   
-  // This gate ensures we don't render the dashboard until the initial data is ready for the specific user role.
-  if (areProjectsLoading || (isManager && areUsersLoading)) {
+  if (areProjectsLoading) {
     return (
      <div className="flex h-screen items-center justify-center">
        <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -221,8 +189,6 @@ export default function Home() {
               onUpdateProject={handleUpdateProject}
               onAddProject={handleAddProject}
               highlightedProjectId={highlightedProjectId}
-              salesTeam={salesTeam}
-              areUsersLoading={areUsersLoading}
             />
           </TabsContent>
           {isManager && (
@@ -230,8 +196,7 @@ export default function Home() {
               <ReportingView 
                 projects={projects || []}
                 onNavigateToProject={handleNavigateToProject}
-                salesTeam={salesTeam}
-                areUsersLoading={areUsersLoading}
+                currentUserProfile={userProfile}
               />
             </TabsContent>
           )}
