@@ -55,7 +55,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       setSalesTeam(sales);
       setIsLoading(false);
     }, (error) => {
-      console.error("Error fetching users:", error);
        const permissionError = new FirestorePermissionError({
         path: 'users',
         operation: 'list',
