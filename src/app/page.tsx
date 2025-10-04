@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection } from 'firebase/firestore';
+import { doc, collection, query, where } from 'firebase/firestore';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase/provider';
 import { setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
@@ -27,22 +27,23 @@ export default function Home() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
-  
+
   const projectsQuery = useMemoFirebase(() => {
     if (!firestore || !userProfile) return null; // Wait for profile
-    return collection(firestore, 'projects');
+
+    if (userProfile.role === 'manager') {
+      // Managers can see all projects
+      return collection(firestore, 'projects');
+    } else {
+      // Sales users can only see projects assigned to them
+      return query(
+        collection(firestore, 'projects'),
+        where('assignedTo.id', '==', userProfile.uid)
+      );
+    }
   }, [firestore, userProfile]);
 
-  const { data: allProjects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
-
-  const projects = useMemo(() => {
-    if (!allProjects || !userProfile) return [];
-    if (userProfile.role === 'manager') {
-      return allProjects;
-    }
-    // Filter projects for the logged-in sales user
-    return allProjects.filter(p => p.assignedTo.id === userProfile.uid);
-  }, [allProjects, userProfile]);
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
 
   const handleLogin = async () => {
