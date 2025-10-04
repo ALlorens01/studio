@@ -31,12 +31,17 @@ export default function Home() {
 
   const isManager = userProfile?.role === 'manager';
 
+  // This is the definitive, role-based query for projects.
+  // It will not execute until the user profile and role are loaded.
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile?.role) return null;
+    if (!firestore || !userProfile?.role) {
+      return null; // Return null if firestore or role is not ready
+    }
 
     if (isManager) {
       return collection(firestore, 'projects');
     } else {
+      // For sales users, query only their projects.
       return query(
         collection(firestore, 'projects'),
         where('assignedTo.id', '==', userProfile.uid)
@@ -46,8 +51,8 @@ export default function Home() {
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
+  // This query is ONLY for managers and will not run for sales users.
   const usersQuery = useMemoFirebase(() => {
-    // This query is ONLY for managers.
     if (firestore && isManager) {
       return collection(firestore, 'users');
     }
@@ -56,6 +61,7 @@ export default function Home() {
 
   const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
 
+  // This derived data is now safe because it depends on the queries above.
   const salesTeam = useMemo((): User[] => {
     if (isManager && usersData) {
       return usersData
@@ -159,7 +165,8 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  if (isUserLoading) {
+  // Master loading gate. Ensures we have a user and a role before proceeding.
+  if (isUserLoading || (user && !userProfile?.role)) {
      return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -189,7 +196,8 @@ export default function Home() {
   if (!userProfile?.role) {
     return <RoleSelectionModal onSelectRole={handleSetRole} />;
   }
-
+  
+  // This gate ensures we don't render the dashboard until the initial data is ready.
   if (areProjectsLoading || (isManager && areUsersLoading)) {
     return (
      <div className="flex h-screen items-center justify-center">
