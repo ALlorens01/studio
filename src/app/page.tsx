@@ -32,7 +32,7 @@ export default function Home() {
   const isManager = userProfile?.role === 'manager';
 
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile || !userProfile.role) return null;
+    if (!firestore || !userProfile?.role) return null;
 
     if (isManager) {
       return collection(firestore, 'projects');
@@ -42,34 +42,9 @@ export default function Home() {
         where('assignedTo.id', '==', userProfile.uid)
       );
     }
-  }, [firestore, userProfile, isManager]);
-
-  const usersQuery = useMemoFirebase(() => {
-    if (firestore && isManager) {
-      return collection(firestore, 'users');
-    }
-    return null;
-  }, [firestore, isManager]);
+  }, [firestore, userProfile?.role, userProfile?.uid, isManager]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    if (userProfile) {
-        return [{
-          id: userProfile.uid,
-          name: userProfile.displayName,
-          avatarUrl: userProfile.photoURL,
-        }];
-    }
-    return [];
-  }, [isManager, usersData, userProfile]);
-
 
   const handleLogin = async () => {
     if (!auth) return;
@@ -157,7 +132,7 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  const isLoading = isUserLoading || !userProfile || !userProfile.role || areProjectsLoading || (isManager && areUsersLoading);
+  const isLoading = isUserLoading || !userProfile || !userProfile.role || areProjectsLoading;
 
   if (isUserLoading || !userProfile) {
      return (
@@ -214,8 +189,6 @@ export default function Home() {
               onUpdateProject={handleUpdateProject}
               onAddProject={handleAddProject}
               highlightedProjectId={highlightedProjectId}
-              salesTeam={salesTeam}
-              areUsersLoading={areUsersLoading}
             />
           </TabsContent>
           {userProfile.role === 'manager' && (
