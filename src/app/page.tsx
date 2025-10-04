@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useCallback, useMemo } from 'react';
@@ -132,7 +133,7 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  // This is the definitive loading gate. Nothing renders until we know who the user is and have their initial data.
+  // This is the definitive loading gate. Nothing renders until we know who the user is, have their role, and have their initial data.
   const isLoading = isUserLoading || !userProfile || !userProfile.role || areProjectsLoading;
 
   if (isUserLoading || !userProfile) {
@@ -205,3 +206,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
