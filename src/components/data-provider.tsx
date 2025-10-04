@@ -1,16 +1,17 @@
 
 "use client";
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import type { UserProfile, Project } from '@/lib/types';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { useToast } from '@/hooks/use-toast';
-import { useFirestore } from '@/firebase';
-import { addDoc, collection, doc } from 'firebase/firestore';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { addDoc, collection, doc, query, where } from 'firebase/firestore';
 import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { addNotification } from '@/lib/notifications';
+import { Loader2 } from 'lucide-react';
 
 
 interface DataProviderProps {
@@ -24,6 +25,26 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
   const isManager = userProfile.role === 'manager';
+
+  const projectsQuery = useMemoFirebase(() => {
+    if (!firestore || !userProfile.role) {
+      return null;
+    }
+    if (userProfile.role === 'manager') {
+      return collection(firestore, 'projects');
+    }
+    // This is the crucial part for 'sales' role
+    if (userProfile.role === 'sales') {
+      return query(
+        collection(firestore, 'projects'),
+        where('assignedTo.id', '==', userProfile.uid)
+      );
+    }
+    // Return null if role is not determined, preventing any query
+    return null;
+  }, [firestore, userProfile.uid, userProfile.role]);
+
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
   
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
@@ -79,29 +100,41 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     }
   }, [firestore, userProfile, toast]);
 
-
-  return (
-    <Tabs value={activeTab} onValueChange={setActiveTab}>
-      <TabsList className={`grid w-full ${isManager ? 'grid-cols-2 md:w-[400px]' : 'grid-cols-1 md:w-[200px]'}`}>
-        <TabsTrigger value="dashboard">Panel de Proyectos</TabsTrigger>
-        {isManager && <TabsTrigger value="reporting">Vista de Informes</TabsTrigger>}
-      </TabsList>
-      <TabsContent value="dashboard">
-        <ProjectDashboard
-          currentUserProfile={userProfile}
-          onUpdateProject={handleUpdateProject}
-          onAddProject={handleAddProject}
-          highlightedProjectId={highlightedProjectId}
-        />
-      </TabsContent>
-      {isManager && (
-        <TabsContent value="reporting">
-          <ReportingView 
-            onNavigateToProject={handleNavigateToProject}
+  const renderContent = () => {
+    if (areProjectsLoading) {
+       return (
+        <div className="flex h-48 items-center justify-center">
+          <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        </div>
+      );
+    }
+    return (
+       <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
+        <TabsList className={`grid w-full ${isManager ? 'grid-cols-2 md:w-[400px]' : 'grid-cols-1 md:w-[200px]'}`}>
+          <TabsTrigger value="dashboard">Panel de Proyectos</TabsTrigger>
+          {isManager && <TabsTrigger value="reporting">Vista de Informes</TabsTrigger>}
+        </TabsList>
+        <TabsContent value="dashboard">
+          <ProjectDashboard
             currentUserProfile={userProfile}
+            projects={projects || []}
+            onUpdateProject={handleUpdateProject}
+            onAddProject={handleAddProject}
+            highlightedProjectId={highlightedProjectId}
           />
         </TabsContent>
-      )}
-    </Tabs>
-  );
+        {isManager && (
+          <TabsContent value="reporting">
+            <ReportingView 
+              onNavigateToProject={handleNavigateToProject}
+              currentUserProfile={userProfile}
+              projects={projects || []}
+            />
+          </TabsContent>
+        )}
+      </Tabs>
+    );
+  };
+
+  return renderContent();
 }
