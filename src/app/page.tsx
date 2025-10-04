@@ -166,7 +166,7 @@ export default function Home() {
   }, [firestore, userProfile, toast]);
   
   // Master loading gate. Ensures we have a user and a role before proceeding.
-  if (isUserLoading || (user && !userProfile?.role)) {
+  if (isUserLoading || (user && !userProfile)) {
      return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -197,7 +197,7 @@ export default function Home() {
     return <RoleSelectionModal onSelectRole={handleSetRole} />;
   }
   
-  // This gate ensures we don't render the dashboard until the initial data is ready.
+  // This gate ensures we don't render the dashboard until the initial data is ready for the specific user role.
   if (areProjectsLoading || (isManager && areUsersLoading)) {
     return (
      <div className="flex h-screen items-center justify-center">
@@ -241,3 +241,5 @@ export default function Home() {
     </div>
   );
 }
+
+    
