@@ -61,7 +61,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { collection, query, where, doc, addDoc } from 'firebase/firestore';
 
 
 import AddProjectDialog from './add-project-dialog';
@@ -70,6 +70,8 @@ import StagnationAuditModal from './stagnation-audit-modal';
 import ReviewQuoteModal from './review-quote-modal';
 import SetPriorityModal from './set-priority-modal';
 import LossAuditModal from './loss-audit-modal';
+import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { addNotification } from '@/lib/notifications';
 
 const statusTranslations: { [key in Status]: string } = {
   'REVISION_GERENCIAL': 'Revisión Gerencial',
@@ -119,17 +121,11 @@ const motivationalPhrases = [
 
 type ProjectDashboardProps = {
   currentUserProfile: UserProfile;
-  projects: Project[];
-  onUpdateProject: (project: Partial<Project> & { id: string }) => void;
-  onAddProject: (project: Omit<Project, 'id'>) => void;
   highlightedProjectId: string | null;
 };
 
 export default function ProjectDashboard({
   currentUserProfile,
-  projects,
-  onUpdateProject,
-  onAddProject,
   highlightedProjectId,
 }: ProjectDashboardProps) {
   const firestore = useFirestore();
@@ -148,6 +144,26 @@ export default function ProjectDashboard({
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
+
+  const { toast } = useToast();
+
+  const projectsQuery = useMemoFirebase(() => {
+    if (!firestore || !currentUserProfile.role) {
+      return null;
+    }
+    if (currentUserProfile.role === 'manager') {
+      return collection(firestore, 'projects');
+    }
+    if (currentUserProfile.role === 'sales') {
+      return query(
+        collection(firestore, 'projects'),
+        where('assignedTo.id', '==', currentUserProfile.uid)
+      );
+    }
+    return null;
+  }, [firestore, currentUserProfile.uid, currentUserProfile.role]);
+
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
   const usersQuery = useMemoFirebase(() => {
     if (firestore && isManager) {
@@ -175,9 +191,52 @@ export default function ProjectDashboard({
     return () => clearInterval(timer);
   }, []);
 
-  const { toast } = useToast();
+  const onUpdateProject = useCallback((updatedProject: Partial<Project> & { id: string }) => {
+    if (!firestore) return;
+    const projectRef = doc(firestore, 'projects', updatedProject.id);
+    const updateData = { ...updatedProject, lastInteractionDate: new Date().toISOString() };
+    setDocumentNonBlocking(projectRef, updateData, { merge: true });
+  }, [firestore]);
+
+  const onAddProject = useCallback(async (newProjectData: Omit<Project, 'id'>) => {
+    if (!firestore) return;
+    const projectsCollection = collection(firestore, 'projects');
+    
+    try {
+        const docRef = await addDoc(projectsCollection, newProjectData);
+        setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
+        
+        addNotification({
+            id: `new-proj-${docRef.id}`,
+            type: 'new_project',
+            message: `Nuevo proyecto '${newProjectData.quoteTitle}' para ${newProjectData.clientName} está listo para su revisión.`,
+            projectId: docRef.id,
+            requestor: {
+                id: currentUserProfile.uid,
+                name: currentUserProfile.displayName,
+                avatarUrl: currentUserProfile.photoURL,
+            },
+            date: new Date().toISOString(),
+            read: false,
+        });
+
+        toast({
+            title: 'Proyecto Enviado a Revisión',
+            description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
+        });
+    } catch(e) {
+        console.error("Error adding project: ", e);
+        toast({
+            variant: "destructive",
+            title: "Error al añadir proyecto",
+            description: "No se pudo crear el nuevo proyecto. Por favor, inténtelo de nuevo.",
+        });
+    }
+  }, [firestore, currentUserProfile, toast]);
+
 
   const filteredProjects = useMemo(() => {
+    if (!projects) return [];
     return projects
       .filter((project) =>
         (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -206,7 +265,7 @@ export default function ProjectDashboard({
 
 
   const stagnantProjects = useMemo(() => {
-    if (!now) return [];
+    if (!now || !projects) return [];
     return projects.filter(p =>
       (p.status === 'PENDING_CLIENT_INPUT' || p.status === 'INTERNAL_ELABORATION') &&
       differenceInHours(now, parseISO(p.lastInteractionDate)) > 48 &&
@@ -215,7 +274,7 @@ export default function ProjectDashboard({
   }, [projects, now]);
 
   const missedDeadlineProjects = useMemo(() => {
-    if (!now) return [];
+    if (!now || !projects) return [];
     return projects.filter(p =>
       p.deadline && isAfter(now, parseISO(p.deadline)) &&
       !['Approved', 'Closed (Lost)', 'Closed'].includes(p.status)
@@ -276,6 +335,7 @@ export default function ProjectDashboard({
   };
 
   const handlePriorityChange = (projectId: string, newPriority: Priority) => {
+    if (!projects) return;
     const project = projects.find(p => p.id === projectId);
     if (!project) return;
     onUpdateProject({ ...project, priority: newPriority, status: 'INTERNAL_ELABORATION' });
@@ -332,6 +392,7 @@ export default function ProjectDashboard({
   };
 
   const handleApproveQuote = (projectId: string) => {
+    if (!projects) return;
     const project = projects.find(p => p.id === projectId);
     if (!project || !isManager) return;
     onUpdateProject({...project, quoteApproved: true, managerFeedback: undefined });
@@ -343,6 +404,7 @@ export default function ProjectDashboard({
   }
 
   const handleSendBackQuote = (projectId: string, feedback: string) => {
+    if (!projects) return;
     const project = projects.find(p => p.id === projectId);
     if (!project || !isManager) return;
     onUpdateProject({
@@ -387,6 +449,7 @@ export default function ProjectDashboard({
   };
 
   const handleSaveAuditLog = (projectId: string, log: string) => {
+      if (!projects) return;
       const project = projects.find(p => p.id === projectId);
       if (!project) return;
       onUpdateProject({
@@ -407,6 +470,7 @@ export default function ProjectDashboard({
     notes: string,
     recontactDate?: string
   ) => {
+    if (!projects) return;
     const project = projects.find(p => p.id === projectId);
     if (!project) return;
 
@@ -427,7 +491,7 @@ export default function ProjectDashboard({
   };
 
 
-  if (!now) {
+  if (areProjectsLoading || !now) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
