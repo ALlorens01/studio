@@ -24,8 +24,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
-  const isManager = userProfile.role === 'manager';
-
   const projectsQuery = useMemoFirebase(() => {
     if (!firestore || !userProfile.role) {
       return null;
@@ -33,14 +31,12 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     if (userProfile.role === 'manager') {
       return collection(firestore, 'projects');
     }
-    // This is the crucial part for 'sales' role
     if (userProfile.role === 'sales') {
       return query(
         collection(firestore, 'projects'),
         where('assignedTo.id', '==', userProfile.uid)
       );
     }
-    // Return null if role is not determined, preventing any query
     return null;
   }, [firestore, userProfile.uid, userProfile.role]);
 
@@ -108,6 +104,9 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         </div>
       );
     }
+
+    const isManager = userProfile.role === 'manager';
+
     return (
        <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-4">
         <TabsList className={`grid w-full ${isManager ? 'grid-cols-2 md:w-[400px]' : 'grid-cols-1 md:w-[200px]'}`}>

@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { collection } from 'firebase/firestore';
 
 
 type ReportingViewProps = {
@@ -45,23 +45,25 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     return () => sub.unsubscribe();
   }, []);
 
+  const isManager = currentUserProfile.role === 'manager';
+
   const usersQuery = useMemoFirebase(() => {
-    if (firestore && currentUserProfile.role === 'manager') {
+    if (firestore && isManager) {
       return collection(firestore, 'users');
     }
     return null;
-  }, [firestore, currentUserProfile.role]);
+  }, [firestore, isManager]);
 
   const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
 
   const salesTeam = useMemo((): User[] => {
-    if (currentUserProfile.role === 'manager' && usersData) {
+    if (isManager && usersData) {
       return usersData
         .filter(u => u.role === 'sales')
         .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
     return [];
-  }, [currentUserProfile.role, usersData]);
+  }, [isManager, usersData]);
 
   const projectsForReview = useMemo(() => {
       return projects
