@@ -45,7 +45,8 @@ import {
   Gavel,
   MessageSquareWarning,
   Star,
-  Trash2
+  Trash2,
+  Loader2
 } from 'lucide-react';
 import {
   format,
@@ -151,17 +152,17 @@ export default function ProjectDashboard({
   const isManager = currentUserProfile.role === 'manager';
   const firestore = useFirestore();
 
-  const usersCollection = useMemoFirebase(
-    () => (firestore && isManager) ? collection(firestore, 'users') : null,
-    [firestore, isManager]
-  );
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
+  const usersQuery = useMemoFirebase(() => {
+    if (!firestore || !isManager) return null;
+    return collection(firestore, 'users');
+  }, [firestore, isManager]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
 
   const users: User[] = useMemo(() => {
     if (isManager && usersData) {
       return usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
-    // For sales role, only their own profile is needed for the AddProjectDialog.
     return [{ id: currentUserProfile.uid, name: currentUserProfile.displayName, avatarUrl: currentUserProfile.photoURL }];
   }, [usersData, isManager, currentUserProfile]);
 
@@ -425,8 +426,12 @@ export default function ProjectDashboard({
   };
 
 
-  if (!now || (isManager && areUsersLoading)) {
-    return null; // or a loading skeleton
+  if (!now) {
+    return (
+      <div className="flex h-48 items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
   }
 
   return (
@@ -491,18 +496,26 @@ export default function ProjectDashboard({
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              {isManager && users.length > 1 && (
+              {isManager && (
                 <Select value={filterAssignee} onValueChange={setFilterAssignee}>
                   <SelectTrigger className="w-full md:w-[180px]">
                     <SelectValue placeholder="Filtrar por persona" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Todos los vendedores</SelectItem>
-                    {users.map((user) => (
-                      <SelectItem key={user.id} value={user.id}>
-                        {user.name}
-                      </SelectItem>
-                    ))}
+                     {areUsersLoading ? (
+                        <div className="flex items-center justify-center p-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        </div>
+                      ) : (
+                        <>
+                          <SelectItem value="all">Todos los vendedores</SelectItem>
+                          {users.map((user) => (
+                            <SelectItem key={user.id} value={user.id}>
+                              {user.name}
+                            </SelectItem>
+                          ))}
+                        </>
+                      )}
                   </SelectContent>
                 </Select>
               )}
@@ -695,7 +708,14 @@ export default function ProjectDashboard({
           </Table>
         </CardContent>
       </Card>
-      <AddProjectDialog open={isAddDialogOpen} onOpenChange={setAddDialogOpen} onAddProject={onAddProject} users={users} currentUserProfile={currentUserProfile} />
+      {currentUserProfile && (
+        <AddProjectDialog 
+          open={isAddDialogOpen} 
+          onOpenChange={setAddDialogOpen} 
+          onAddProject={onAddProject} 
+          currentUserProfile={currentUserProfile} 
+        />
+      )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <StagnationAuditModal open={isStagnationModalOpen} onOpenChange={setStagnationModalOpen} project={selectedProject} onSave={handleSaveAuditLog} />}
       {selectedProject && isManager && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}

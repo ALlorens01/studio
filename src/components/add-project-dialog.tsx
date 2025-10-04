@@ -36,12 +36,14 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { CalendarIcon } from 'lucide-react';
+import { CalendarIcon, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { collection } from 'firebase/firestore';
 
 const formSchema = z.object({
   clientName: z.string().min(2, { message: 'El nombre del cliente debe tener al menos 2 caracteres.' }),
@@ -57,11 +59,10 @@ type AddProjectDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
-  users: User[];
   currentUserProfile: UserProfile;
 };
 
-export default function AddProjectDialog({ open, onOpenChange, onAddProject, users, currentUserProfile }: AddProjectDialogProps) {
+export default function AddProjectDialog({ open, onOpenChange, onAddProject, currentUserProfile }: AddProjectDialogProps) {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -73,12 +74,38 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
   });
 
   const isManager = currentUserProfile.role === 'manager';
+  const firestore = useFirestore();
+
+  const usersQuery = useMemoFirebase(() => {
+    // Only fetch users if the current user is a manager
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const users: User[] = useMemo(() => {
+    if (isManager && usersData) {
+      return usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    // For sales role, just use their own profile.
+    return [{ id: currentUserProfile.uid, name: currentUserProfile.displayName, avatarUrl: currentUserProfile.photoURL }];
+  }, [usersData, isManager, currentUserProfile]);
+  
 
   useEffect(() => {
     if (!isManager) {
         form.setValue('assignedToId', currentUserProfile.uid);
     }
-  }, [isManager, currentUserProfile.uid, form]);
+     if (open) {
+      form.reset();
+       if (!isManager) {
+        form.setValue('assignedToId', currentUserProfile.uid);
+    }
+    }
+  }, [isManager, currentUserProfile.uid, form, open]);
 
 
   function onSubmit(values: z.infer<typeof formSchema>) {
@@ -168,24 +195,31 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, use
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Asignado a</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Seleccione un vendedor" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {users.map(user => (
-                              <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                         {areUsersLoading ? (
+                            <div className="flex items-center space-x-2">
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                                <span>Cargando...</span>
+                            </div>
+                        ) : (
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Seleccione un vendedor" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {users.map(user => (
+                                <SelectItem key={user.id} value={user.id}>{user.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
                         <FormMessage />
                       </FormItem>
                     )}
                   />
                 )}
-                 {!isManager && <div />}
+                {!isManager && <div />}
                 <FormField
                   control={form.control}
                   name="estimatedValue"
