@@ -36,7 +36,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     } else {
       setProjectsQuery(null);
     }
-  }, [firestore, userProfile]);
+  }, [firestore, userProfile.uid, userProfile.role]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery, !!projectsQuery);
   
