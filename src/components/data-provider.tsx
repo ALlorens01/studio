@@ -1,14 +1,14 @@
 
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import type { UserProfile, Project } from '@/lib/types';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { Loader2 } from 'lucide-react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, Query } from 'firebase/firestore';
 
 interface DataProviderProps {
     userProfile: UserProfile;
@@ -17,35 +17,36 @@ interface DataProviderProps {
 export default function DataProvider({ userProfile }: DataProviderProps) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
-
   const firestore = useFirestore();
 
-  const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile.uid || !userProfile.role) {
-      return null;
-    }
-    if (userProfile.role === 'manager') {
-      return collection(firestore, 'projects');
-    }
-    if (userProfile.role === 'sales') {
-      return query(
-        collection(firestore, 'projects'),
-        where('assignedTo.id', '==', userProfile.uid)
-      );
-    }
-    return null;
-  }, [firestore, userProfile.uid, userProfile.role]);
+  // 1. queryToRun starts as null. No query is run on initial render.
+  const [queryToRun, setQueryToRun] = useState<Query | null>(null);
 
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+  // 2. This effect runs only when userProfile is stable and loaded.
+  useEffect(() => {
+    if (firestore && userProfile.uid && userProfile.role) {
+      if (userProfile.role === 'manager') {
+        setQueryToRun(collection(firestore, 'projects'));
+      } else if (userProfile.role === 'sales') {
+        setQueryToRun(query(
+          collection(firestore, 'projects'),
+          where('assignedTo.id', '==', userProfile.uid)
+        ));
+      }
+    }
+  }, [firestore, userProfile.uid, userProfile.role]);
+  
+  // 3. useCollection is only given a non-null query after the effect above runs.
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(queryToRun);
 
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
     setHighlightedProjectId(projectId);
-    // Add a timer to remove the highlight after a few seconds
     setTimeout(() => setHighlightedProjectId(null), 2000); 
   };
   
-  if (areProjectsLoading && !projects) {
+  // 4. A clear loading state is shown while the query is being prepared or running.
+  if (areProjectsLoading || !queryToRun) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
