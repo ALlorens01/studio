@@ -34,11 +34,6 @@ export default function Home() {
 
   const projectsQuery = useMemoFirebase(() => {
     if (!firestore || !userProfile) return null;
-    if (userProfile.role === 'manager') {
-      return collection(firestore, 'projects');
-    }
-    // For sales, we might want to query only their projects in the future.
-    // For now, filtering happens on the client.
     return collection(firestore, 'projects');
   }, [firestore, userProfile]);
 
@@ -152,7 +147,7 @@ export default function Home() {
   
   const isLoading = isUserLoading || areProjectsLoading;
 
-  if (isUserLoading || !userProfile) {
+  if (isUserLoading || (user && !userProfile)) {
      return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
