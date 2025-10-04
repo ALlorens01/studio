@@ -132,7 +132,7 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  const isLoading = isUserLoading || !userProfile || !userProfile.role || areProjectsLoading;
+  const isLoading = isUserLoading || !userProfile?.role || areProjectsLoading;
 
   if (isUserLoading || !userProfile) {
      return (
@@ -204,3 +204,4 @@ export default function Home() {
     </div>
   );
 }
+

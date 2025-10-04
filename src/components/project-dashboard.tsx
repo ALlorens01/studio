@@ -165,7 +165,7 @@ export default function ProjectDashboard({
         .filter(u => u.role === 'sales')
         .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
-    if (currentUserProfile) {
+    if (!isManager && currentUserProfile) {
         return [{
           id: currentUserProfile.uid,
           name: currentUserProfile.displayName,
@@ -735,3 +735,4 @@ export default function ProjectDashboard({
     </>
   );
 }
+
