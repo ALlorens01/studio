@@ -12,7 +12,7 @@ import AppHeader from '@/components/app-header';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile, User } from '@/lib/types';
+import type { Project, UserProfile } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -178,9 +178,9 @@ export default function Home() {
       <AppHeader userProfile={userProfile} onLogout={handleLogout} />
       <main className="flex flex-1 flex-col gap-4 p-4 md:gap-8 md:p-8">
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className={`grid w-full ${userProfile.role === 'manager' ? 'grid-cols-2 md:w-[400px]' : 'grid-cols-1 md:w-[200px]'}`}>
+          <TabsList className={`grid w-full ${isManager ? 'grid-cols-2 md:w-[400px]' : 'grid-cols-1 md:w-[200px]'}`}>
             <TabsTrigger value="dashboard">Panel de Proyectos</TabsTrigger>
-            {userProfile.role === 'manager' && <TabsTrigger value="reporting">Vista de Informes</TabsTrigger>}
+            {isManager && <TabsTrigger value="reporting">Vista de Informes</TabsTrigger>}
           </TabsList>
           <TabsContent value="dashboard">
             <ProjectDashboard
@@ -191,7 +191,7 @@ export default function Home() {
               highlightedProjectId={highlightedProjectId}
             />
           </TabsContent>
-          {userProfile.role === 'manager' && (
+          {isManager && (
             <TabsContent value="reporting">
               <ReportingView 
                 projects={projects || []}
