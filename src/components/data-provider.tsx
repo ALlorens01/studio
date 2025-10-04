@@ -30,6 +30,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const isManager = userProfile.role === 'manager';
 
   const usersQuery = useMemo(() => {
+    // Only create the query if we know for sure the user is a manager.
     if (isManager && firestore) {
       return query(collection(firestore, 'users'), where('role', '==', 'sales'));
     }
@@ -37,27 +38,33 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   }, [isManager, firestore]);
 
   useEffect(() => {
-    if (usersQuery) {
-      const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
-        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
-        const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-        setSalesTeam(sales);
-        setIsLoading(false);
-      }, (error) => {
-        console.error("Error fetching users:", error);
-         const permissionError = new FirestorePermissionError({
-          path: 'users',
-          operation: 'list',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-        setIsLoading(false);
-      });
-      return () => unsubscribe();
-    } else {
-       // If not a manager, no need to fetch users.
+    // If the user is not a manager, we are done loading.
+    if (!isManager) {
       setIsLoading(false);
+      return;
     }
-  }, [usersQuery]);
+    
+    // If the user is a manager, but the query isn't ready, wait.
+    if (!usersQuery) {
+        return;
+    }
+
+    const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
+      const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+      const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+      setSalesTeam(sales);
+      setIsLoading(false);
+    }, (error) => {
+      console.error("Error fetching users:", error);
+       const permissionError = new FirestorePermissionError({
+        path: 'users',
+        operation: 'list',
+      });
+      errorEmitter.emit('permission-error', permissionError);
+      setIsLoading(false);
+    });
+    return () => unsubscribe();
+  }, [isManager, usersQuery]);
   
   if (isLoading) {
     return (
