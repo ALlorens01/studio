@@ -27,11 +27,11 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const isManager = userProfile.role === 'manager';
 
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile.role) { // Explicitly wait for the role
+    if (!firestore || !userProfile.role) { 
         return null;
     }
     
-    if (isManager) {
+    if (userProfile.role === 'manager') {
         return collection(firestore, 'projects');
     } else {
         return query(
@@ -39,27 +39,26 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             where('assignedTo.id', '==', userProfile.uid)
         );
     }
-  }, [firestore, userProfile.role, userProfile.uid, isManager]);
+  }, [firestore, userProfile.role, userProfile.uid]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
   
   const usersQuery = useMemoFirebase(() => {
-    if (firestore && isManager) {
+    if (firestore && userProfile.role === 'manager') {
       return collection(firestore, 'users');
     }
     return null;
-  }, [firestore, isManager]);
+  }, [firestore, userProfile.role]);
 
   const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
 
   const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
+    if (userProfile.role === 'manager' && usersData) {
       return usersData
         .filter(u => u.role === 'sales')
         .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
-    // For a sales user, the "team" is just themselves.
-    if (!isManager && userProfile) {
+    if (userProfile.role === 'sales') {
         return [{
           id: userProfile.uid,
           name: userProfile.displayName,
@@ -67,7 +66,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         }];
     }
     return [];
-  }, [isManager, usersData, userProfile]);
+  }, [userProfile, usersData]);
 
 
   const handleNavigateToProject = (projectId: string) => {
