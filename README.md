@@ -1,4 +1,4 @@
-# Sales Management Assistant
+# Ciclo Pro
 
 This is a Next.js application built with Firebase Studio.
 

@@ -16,8 +16,8 @@ const fontHeadline = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: 'Sales Management Assistant',
-  description: 'AI-Powered Sales Management Assistant',
+  title: 'Ciclo Pro',
+  description: 'AI-Powered Sales Management with Ciclo Pro',
 };
 
 export default function RootLayout({

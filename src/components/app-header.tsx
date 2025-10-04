@@ -26,7 +26,7 @@ export default function AppHeader({ userProfile, onLogout }: AppHeaderProps) {
         prefetch={false}
       >
         <BotMessageSquare className="h-8 w-8 text-primary" />
-        <h1 className="font-headline text-xl">Asistente de Gestión de Ventas</h1>
+        <h1 className="font-headline text-xl">Ciclo Pro</h1>
       </Link>
       
       <div className="flex items-center gap-4">
