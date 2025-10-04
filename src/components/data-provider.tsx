@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import type { UserProfile, Project, User } from '@/lib/types';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -29,9 +29,15 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   
   const isManager = userProfile.role === 'manager';
 
-  useEffect(() => {
+  const usersQuery = useMemo(() => {
     if (isManager && firestore) {
-      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+      return query(collection(firestore, 'users'), where('role', '==', 'sales'));
+    }
+    return null;
+  }, [isManager, firestore]);
+
+  useEffect(() => {
+    if (usersQuery) {
       const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
         const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
         const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
@@ -48,9 +54,10 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       });
       return () => unsubscribe();
     } else {
+       // If not a manager, no need to fetch users.
       setIsLoading(false);
     }
-  }, [isManager, firestore]);
+  }, [usersQuery]);
   
   if (isLoading) {
     return (
