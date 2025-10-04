@@ -3,24 +3,21 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, serverTimestamp } from 'firebase/firestore';
+import { doc, collection } from 'firebase/firestore';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { useAuth } from '@/firebase/provider';
 import { setDocumentNonBlocking, addDocumentNonBlocking } from '@/firebase/non-blocking-updates';
-
 
 import AppHeader from '@/components/app-header';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, Priority, User, UserProfile } from '@/lib/types';
+import type { Project, UserProfile, User } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 import RoleSelectionModal from '@/components/role-selection-modal';
-import { formatISO } from 'date-fns';
-
 
 export default function Home() {
   const { user, profile: userProfile, isLoading: isUserLoading } = useUser();
@@ -31,6 +28,29 @@ export default function Home() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
+  
+  const isManager = userProfile?.role === 'manager';
+
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam: User[] = useMemo(() => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    if (userProfile) {
+      return [{ id: userProfile.uid, name: userProfile.displayName, avatarUrl: userProfile.photoURL }];
+    }
+    return [];
+  }, [usersData, isManager, userProfile]);
 
   const projectsQuery = useMemoFirebase(() => {
     if (!firestore || !userProfile) return null;
@@ -56,10 +76,11 @@ export default function Home() {
       await signInWithPopup(auth, provider);
     } catch (error) {
       console.error("Login failed:", error);
+      const errorMessage = error instanceof Error ? error.message : "Could not log in with Google. Please try again.";
       toast({
         variant: "destructive",
         title: "Login Failed",
-        description: "Could not log in with Google. Please try again.",
+        description: errorMessage,
       });
     } finally {
       setIsLoggingIn(false);
@@ -101,53 +122,41 @@ export default function Home() {
     const projectRef = doc(firestore, 'projects', updatedProject.id);
     const updateData = { ...updatedProject, lastInteractionDate: new Date().toISOString() };
     setDocumentNonBlocking(projectRef, updateData, { merge: true });
-}, [firestore]);
+  }, [firestore]);
 
 
-  const handleAddProject = async (newProjectData: Omit<Project, 'id'>) => {
-      if (!firestore) return;
-      const projectsCollection = collection(firestore, 'projects');
-      try {
-          const docRef = await addDocumentNonBlocking(projectsCollection, newProjectData);
-          if (docRef) {
-              const projectWithId = { ...newProjectData, id: docRef.id };
-              // Now update the document with its own ID
-              setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
-              
-              if(userProfile){
-                addNotification({
-                    id: `new-proj-${projectWithId.id}`,
-                    type: 'new_project',
-                    message: `Nuevo proyecto '${projectWithId.quoteTitle}' para ${projectWithId.clientName} está listo para su revisión.`,
-                    projectId: projectWithId.id,
-                    requestor: {
-                        id: userProfile.uid,
-                        name: userProfile.displayName,
-                        avatarUrl: userProfile.photoURL,
-                    },
-                    date: new Date().toISOString(),
-                    read: false,
-                });
-              }
+  const handleAddProject = useCallback(async (newProjectData: Omit<Project, 'id'>) => {
+    if (!firestore || !userProfile) return;
+    const projectsCollection = collection(firestore, 'projects');
+    
+    const docRef = await addDocumentNonBlocking(projectsCollection, newProjectData);
+    if (docRef) {
+        setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
+        
+        addNotification({
+            id: `new-proj-${docRef.id}`,
+            type: 'new_project',
+            message: `Nuevo proyecto '${newProjectData.quoteTitle}' para ${newProjectData.clientName} está listo para su revisión.`,
+            projectId: docRef.id,
+            requestor: {
+                id: userProfile.uid,
+                name: userProfile.displayName,
+                avatarUrl: userProfile.photoURL,
+            },
+            date: new Date().toISOString(),
+            read: false,
+        });
 
-              toast({
-                  title: 'Proyecto Enviado a Revisión',
-                  description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
-              });
-          }
-      } catch (e) {
-          console.error("Failed to add project", e);
-          toast({
-              variant: 'destructive',
-              title: 'Error al Añadir Proyecto',
-              description: 'No se pudo crear el nuevo proyecto. Por favor, inténtelo de nuevo.',
-          });
-      }
-  };
+        toast({
+            title: 'Proyecto Enviado a Revisión',
+            description: `${newProjectData.clientName} ha sido añadido y está pendiente de revisión gerencial.`,
+        });
+    }
+  }, [firestore, userProfile, toast]);
   
-  const isLoading = isUserLoading || areProjectsLoading;
+  const isLoading = isUserLoading || !userProfile || areProjectsLoading || (isManager && areUsersLoading);
 
-  if (isUserLoading || (user && !userProfile)) {
+  if (isLoading) {
      return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -194,6 +203,8 @@ export default function Home() {
               onUpdateProject={handleUpdateProject}
               onAddProject={handleAddProject}
               highlightedProjectId={highlightedProjectId}
+              salesTeam={salesTeam}
+              areSalesTeamLoading={areUsersLoading}
             />
           </TabsContent>
           {userProfile.role === 'manager' && (
@@ -201,6 +212,8 @@ export default function Home() {
               <ReportingView 
                 projects={projects || []}
                 onNavigateToProject={handleNavigateToProject}
+                salesTeam={salesTeam}
+                areSalesTeamLoading={areUsersLoading}
               />
             </TabsContent>
           )}

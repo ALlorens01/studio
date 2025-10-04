@@ -125,6 +125,8 @@ type ProjectDashboardProps = {
   onUpdateProject: (project: Partial<Project> & { id: string }) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   highlightedProjectId: string | null;
+  salesTeam: User[];
+  areSalesTeamLoading: boolean;
 };
 
 export default function ProjectDashboard({
@@ -133,6 +135,8 @@ export default function ProjectDashboard({
   onUpdateProject,
   onAddProject,
   highlightedProjectId,
+  salesTeam,
+  areSalesTeamLoading
 }: ProjectDashboardProps) {
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
@@ -150,21 +154,6 @@ export default function ProjectDashboard({
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
-  const firestore = useFirestore();
-
-  const usersQuery = useMemoFirebase(() => {
-    if (!firestore || !isManager) return null;
-    return collection(firestore, 'users');
-  }, [firestore, isManager]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const users: User[] = useMemo(() => {
-    if (isManager && usersData) {
-      return usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    return [{ id: currentUserProfile.uid, name: currentUserProfile.displayName, avatarUrl: currentUserProfile.photoURL }];
-  }, [usersData, isManager, currentUserProfile]);
 
   useEffect(() => {
     setNow(new Date());
@@ -502,14 +491,14 @@ export default function ProjectDashboard({
                     <SelectValue placeholder="Filtrar por persona" />
                   </SelectTrigger>
                   <SelectContent>
-                     {areUsersLoading ? (
+                     {areSalesTeamLoading ? (
                         <div className="flex items-center justify-center p-2">
                           <Loader2 className="h-4 w-4 animate-spin" />
                         </div>
                       ) : (
                         <>
                           <SelectItem value="all">Todos los vendedores</SelectItem>
-                          {users.map((user) => (
+                          {salesTeam.map((user) => (
                             <SelectItem key={user.id} value={user.id}>
                               {user.name}
                             </SelectItem>
@@ -713,7 +702,8 @@ export default function ProjectDashboard({
           open={isAddDialogOpen} 
           onOpenChange={setAddDialogOpen} 
           onAddProject={onAddProject} 
-          currentUserProfile={currentUserProfile} 
+          currentUserProfile={currentUserProfile}
+          salesTeam={salesTeam} 
         />
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}

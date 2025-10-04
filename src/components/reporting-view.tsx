@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import {
   Card,
   CardContent,
@@ -23,11 +23,8 @@ import { isThisMonth, parseISO, format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, FilePlus, Eye, AlertOctagon, Archive } from 'lucide-react';
+import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
-
 
 type SalesReport = {
   user: User;
@@ -38,19 +35,13 @@ type SalesReport = {
 type ReportingViewProps = {
   projects: Project[];
   onNavigateToProject: (projectId: string) => void;
+  salesTeam: User[];
+  areSalesTeamLoading: boolean;
 };
 
 
-export default function ReportingView({ projects, onNavigateToProject }: ReportingViewProps) {
+export default function ReportingView({ projects, onNavigateToProject, salesTeam, areSalesTeamLoading }: ReportingViewProps) {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const firestore = useFirestore();
-
-  const usersCollection = useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]);
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersCollection);
-
-  const users = useMemo(() => {
-    return usersData ? usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL })) : [];
-  }, [usersData]);
 
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
@@ -73,10 +64,8 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
   
   const salesReport = useMemo((): SalesReport[] => {
-    if (!users || users.length === 0 || areUsersLoading) return [];
-    return users
-      .filter(user => usersData?.find(u => u.uid === user.id)?.role === 'sales')
-      .map(user => {
+    if (areSalesTeamLoading || salesTeam.length === 0) return [];
+    return salesTeam.map(user => {
         const userProjects = projects.filter(p => p.assignedTo.id === user.id);
         
         const quotesThisMonth = userProjects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
@@ -92,7 +81,7 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
           closingRatio: parseFloat(closingRatio.toFixed(2)),
         };
     });
-  }, [projects, users, usersData, areUsersLoading]);
+  }, [projects, salesTeam, areSalesTeamLoading]);
 
 
   const handleMarkAsRead = (id: string) => {
@@ -103,10 +92,6 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
     handleMarkAsRead(notification.id);
     onNavigateToProject(notification.projectId);
   };
-
-  if (areUsersLoading) {
-    return null; // Or a loading skeleton
-  }
 
   return (
     <div className="space-y-8">
@@ -196,32 +181,38 @@ export default function ReportingView({ projects, onNavigateToProject }: Reporti
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Vendedor</TableHead>
-                <TableHead>Total de Cotizaciones Enviadas (Este Mes)</TableHead>
-                <TableHead>Tasa de Cierre (Ganadas/Total Cerradas)</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {salesReport.map(({ user, totalQuotes, closingRatio }) => (
-                <TableRow key={user.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={user.avatarUrl} alt={user.name} />
-                        <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
-                      </Avatar>
-                      <span className="font-medium">{user.name}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>{totalQuotes}</TableCell>
-                  <TableCell>{closingRatio}%</TableCell>
+          {areSalesTeamLoading ? (
+            <div className="flex justify-center items-center h-24">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Vendedor</TableHead>
+                  <TableHead>Total de Cotizaciones Enviadas (Este Mes)</TableHead>
+                  <TableHead>Tasa de Cierre (Ganadas/Total Cerradas)</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {salesReport.map(({ user, totalQuotes, closingRatio }) => (
+                  <TableRow key={user.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={user.avatarUrl} alt={user.name} />
+                          <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <span className="font-medium">{user.name}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>{totalQuotes}</TableCell>
+                    <TableCell>{closingRatio}%</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
       
