@@ -259,11 +259,7 @@ export default function ProjectDashboard({
 
   const filteredProjects = useMemo(() => {
     let projectsToFilter = projects;
-    if (!isManager) {
-        // Sales role sees their projects plus any in manager review
-        // This logic is now simpler: just show all projects, interaction is disabled elsewhere
-    }
-
+    
     return projectsToFilter
       .filter((project) =>
         (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -277,7 +273,7 @@ export default function ProjectDashboard({
         (project) =>
           filterPriority === 'all' || project.priority === filterPriority
       );
-  }, [projects, searchQuery, filterAssignee, filterPriority, isManager, currentUserProfile.uid]);
+  }, [projects, searchQuery, filterAssignee, filterPriority]);
 
   useEffect(() => {
     if (highlightedProjectId && filteredProjects.find(p => p.id === highlightedProjectId)) {
@@ -624,10 +620,12 @@ export default function ProjectDashboard({
                   <SelectItem value="Pending">Pendiente</SelectItem>
                 </SelectContent>
               </Select>
-               <Button onClick={() => setAddDialogOpen(true)} className="w-full md:w-auto">
-                <PlusCircle className="mr-2 h-4 w-4" />
-                Añadir Proyecto
-              </Button>
+              {isManager && (
+                <Button onClick={() => setAddDialogOpen(true)} className="w-full md:w-auto">
+                  <PlusCircle className="mr-2 h-4 w-4" />
+                  Añadir Proyecto
+                </Button>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -829,10 +827,11 @@ export default function ProjectDashboard({
       )}
       {selectedProject && <AiSuggestionModal open={isAiModalOpen} onOpenChange={setAiModalOpen} project={selectedProject} />}
       {selectedProject && <StagnationAuditModal open={isStagnationModalOpen} onOpenChange={setStagnationModalOpen} project={selectedProject} onSave={handleSaveAuditLog} />}
-      {selectedProject && isManager && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selectedProject} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
+      {selectedProject && isManager && <ReviewQuoteModal open={isReviewQuoteModalOpen} onOpenChange={setReviewQuoteModalOpen} project={selected.project} onApproveQuote={handleApproveQuote} onSendBackQuote={handleSendBackQuote} />}
       {selectedProject && isManager && <SetPriorityModal open={isSetPriorityModalOpen} onOpenChange={setSetPriorityModalOpen} project={selectedProject} onSetPriority={handlePriorityChange} />}
       {selectedProject && <LossAuditModal open={isLossAuditModalOpen} onOpenChange={setLossAuditModalOpen} project={selectedProject} onSave={handleSaveLossAudit} />}
     </>
   );
 }
 
+    
