@@ -45,22 +45,24 @@ export interface InternalQuery extends Query<DocumentData> {
  * @template T Optional type for document data. Defaults to any.
  * @param {CollectionReference<DocumentData> | Query<DocumentData> | null | undefined} targetRefOrQuery -
  * The Firestore CollectionReference or Query. Waits if null/undefined.
+ * @param {boolean} startListening - Controls whether the hook should start listening for updates.
  * @returns {UseCollectionResult<T>} Object with data, isLoading, error.
  */
 export function useCollection<T = any>(
     targetRefOrQuery: ((CollectionReference<DocumentData> | Query<DocumentData>))  | null | undefined,
+    startListening: boolean = true,
 ): UseCollectionResult<T> {
   type ResultItemType = WithId<T>;
   type StateDataType = ResultItemType[] | null;
 
   const [data, setData] = useState<StateDataType>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true); // Default to true
+  const [isLoading, setIsLoading] = useState<boolean>(startListening); // Default to true only if we start listening
   const [error, setError] = useState<FirestoreError | Error | null>(null);
 
   useEffect(() => {
-    if (!targetRefOrQuery) {
+    if (!targetRefOrQuery || !startListening) {
       setData(null);
-      setIsLoading(false); // If no query, we are not loading.
+      setIsLoading(false); // If no query or not starting, we are not loading.
       setError(null);
       return;
     }
@@ -99,8 +101,7 @@ export function useCollection<T = any>(
     );
 
     return () => unsubscribe();
-  }, [targetRefOrQuery]);
+  }, [targetRefOrQuery, startListening]);
   
   return { data, isLoading, error };
 }
-

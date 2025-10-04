@@ -1,6 +1,7 @@
+
 "use client";
-import { useState, useEffect } from 'react';
-import { useFirebase, useMemoFirebase } from '@/firebase/provider';
+import { useState, useEffect, useMemo } from 'react';
+import { useFirebase } from '@/firebase/provider';
 import { doc, onSnapshot } from 'firebase/firestore';
 import type { UserProfile } from '@/lib/types';
 import { onAuthStateChanged, type User } from 'firebase/auth';
@@ -47,7 +48,7 @@ export const useUser = (): UseUserHookResult => {
     return () => unsubscribeAuth();
   }, [auth]);
 
-  const userProfileRef = useMemoFirebase(() => {
+  const userProfileRef = useMemo(() => {
     if (!user || !firestore) return null;
     return doc(firestore, 'users', user.uid);
   }, [firestore, user]);

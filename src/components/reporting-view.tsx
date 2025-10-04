@@ -25,7 +25,7 @@ import { notificationsStore, markNotificationAsRead } from '@/lib/notifications'
 import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection } from '@/firebase';
 import { collection, query, where } from 'firebase/firestore';
 
 
@@ -47,7 +47,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
 
   const isManager = currentUserProfile.role === 'manager';
 
-  const usersQuery = useMemoFirebase(() => {
+  const usersQuery = useMemo(() => {
     if (firestore && isManager) {
       return collection(firestore, 'users');
     }

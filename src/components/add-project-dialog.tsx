@@ -42,7 +42,7 @@ import { format, formatISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { User, Project, UserProfile } from '@/lib/types';
 import { useEffect, useMemo } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useFirestore, useCollection } from '@/firebase';
 import { collection } from 'firebase/firestore';
 
 
@@ -77,7 +77,7 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
 
   const isManager = currentUserProfile.role === 'manager';
 
-  const usersQuery = useMemoFirebase(() => {
+  const usersQuery = useMemo(() => {
     if (firestore && isManager) {
       return collection(firestore, 'users');
     }

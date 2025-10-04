@@ -7,7 +7,7 @@ import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { Loader2 } from 'lucide-react';
-import { useFirestore } from '@/firebase';
+import { useFirestore, useCollection } from '@/firebase';
 import { collection, query, where, Query, DocumentData, getDocs } from 'firebase/firestore';
 
 interface DataProviderProps {
@@ -19,51 +19,32 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
   const firestore = useFirestore();
   
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [projectsQuery, setProjectsQuery] = useState<Query<DocumentData> | null>(null);
 
   useEffect(() => {
-    const fetchProjects = async () => {
-      if (!firestore || !userProfile.role) {
-        setIsLoading(false);
-        return;
-      }
-
-      setIsLoading(true);
-      let projectsQuery: Query<DocumentData, DocumentData>;
-
+    if (firestore && userProfile.role) {
+      let q: Query<DocumentData>;
       if (userProfile.role === 'manager') {
-        projectsQuery = collection(firestore, 'projects');
+        q = collection(firestore, 'projects');
       } else { // 'sales'
-        projectsQuery = query(
+        q = query(
           collection(firestore, 'projects'),
           where('assignedTo.id', '==', userProfile.uid)
         );
       }
+      setProjectsQuery(q);
+    }
+  }, [firestore, userProfile.role, userProfile.uid]);
 
-      try {
-        const querySnapshot = await getDocs(projectsQuery);
-        const projectsData = querySnapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Project[];
-        setProjects(projectsData);
-      } catch (error) {
-        console.error("Error fetching projects:", error);
-        // Let the error boundary catch and display it
-        throw error;
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchProjects();
-  }, [firestore, userProfile.uid, userProfile.role]);
-
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery, !!projectsQuery);
+  
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
     setHighlightedProjectId(projectId);
     setTimeout(() => setHighlightedProjectId(null), 2000); 
   };
   
-  if (isLoading) {
+  if (areProjectsLoading) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -83,7 +64,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         <ProjectDashboard
           currentUserProfile={userProfile}
           highlightedProjectId={highlightedProjectId}
-          initialProjects={projects}
+          initialProjects={projects || []}
         />
       </TabsContent>
       {isManager && (
