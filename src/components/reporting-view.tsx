@@ -299,3 +299,5 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     </div>
   );
 }
+
+    
