@@ -61,7 +61,7 @@ import { useToast } from '@/hooks/use-toast';
 import type { Project, Status, User, Priority, LossReason, FutureAction, UserProfile } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, doc, addDoc, Query, DocumentData } from 'firebase/firestore';
+import { collection, query, where, doc, addDoc, Query, DocumentData, deleteDoc } from 'firebase/firestore';
 
 
 import AddProjectDialog from './add-project-dialog';
@@ -70,7 +70,7 @@ import StagnationAuditModal from './stagnation-audit-modal';
 import ReviewQuoteModal from './review-quote-modal';
 import SetPriorityModal from './set-priority-modal';
 import LossAuditModal from './loss-audit-modal';
-import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { addNotification } from '@/lib/notifications';
 
 const statusTranslations: { [key in Status]: string } = {
@@ -146,7 +146,7 @@ export default function ProjectDashboard({
 
   const { toast } = useToast();
 
-  const projectsQuery = useMemo(() => {
+  const projectsQuery = useMemoFirebase(() => {
     if (!firestore || !currentUserProfile.role) return null;
 
     if (currentUserProfile.role === 'manager') {
@@ -157,9 +157,9 @@ export default function ProjectDashboard({
         where('assignedTo.id', '==', currentUserProfile.uid)
       );
     }
-  }, [firestore, currentUserProfile.role, currentUserProfile.uid]);
+  }, [firestore, currentUserProfile.uid, currentUserProfile.role]);
 
-  const { data: initialProjects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+  const { data: initialProjects, isLoading: areProjectsLoading, error } = useCollection<Project>(projectsQuery);
 
 
   const usersQuery = useMemoFirebase(() => {
@@ -344,11 +344,12 @@ export default function ProjectDashboard({
   };
 
   const handleDeleteProject = (projectId: string) => {
-    // In a real app this would call a Firestore delete function
-    // For now, it's a placeholder. The logic is in the parent component.
-     toast({
-      title: 'Función no implementada',
-      description: `La eliminación de proyectos se debe conectar a Firestore.`,
+    if (!firestore) return;
+    const projectRef = doc(firestore, 'projects', projectId);
+    deleteDocumentNonBlocking(projectRef);
+    toast({
+      title: 'Proyecto Eliminado',
+      description: `El proyecto ha sido eliminado.`,
     });
   };
 
@@ -483,13 +484,18 @@ export default function ProjectDashboard({
     });
   };
 
-
   if (!now || areProjectsLoading) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
+  }
+  
+  if (error) {
+    // This will be caught by the Next.js error boundary
+    // In a real app, you might want a more graceful UI here.
+    throw error;
   }
 
   return (

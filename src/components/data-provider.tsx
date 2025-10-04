@@ -38,7 +38,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           <ReportingView 
             onNavigateToProject={handleNavigateToProject}
             currentUserProfile={userProfile}
-            projects={[]}
           />
         </TabsContent>
       )}

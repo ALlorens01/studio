@@ -32,11 +32,10 @@ import { collection, query, where } from 'firebase/firestore';
 type ReportingViewProps = {
   onNavigateToProject: (projectId: string) => void;
   currentUserProfile: UserProfile;
-  projects: Project[];
 };
 
 
-export default function ReportingView({ onNavigateToProject, currentUserProfile, projects }: ReportingViewProps) {
+export default function ReportingView({ onNavigateToProject, currentUserProfile }: ReportingViewProps) {
   const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   
@@ -46,6 +45,15 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   }, []);
 
   const isManager = currentUserProfile.role === 'manager';
+
+  const projectsQuery = useMemoFirebase(() => {
+    if (firestore && isManager) {
+      return collection(firestore, 'projects');
+    }
+    return null;
+  }, [firestore, isManager]);
+
+  const { data: projects, isLoading: areProjectsLoading, error } = useCollection<Project>(projectsQuery);
 
   const usersQuery = useMemoFirebase(() => {
     if (firestore && isManager) {
@@ -66,12 +74,14 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   }, [isManager, usersData]);
 
   const projectsForReview = useMemo(() => {
+      if (!projects) return [];
       return projects
         .filter(p => p.status === 'REVISION_GERENCIAL')
         .sort((a, b) => parseISO(b.creationDate).getTime() - parseISO(a.creationDate).getTime());
   }, [projects]);
   
   const frozenPipelineProjects = useMemo(() => {
+    if (!projects) return [];
     return projects
       .filter(p => p.status === 'Closed (Lost)' && p.futureRecontactDate)
       .sort((a, b) => parseISO(a.futureRecontactDate!).getTime() - parseISO(b.futureRecontactDate!).getTime());
@@ -81,7 +91,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
   
   const salesReport = useMemo((): { user: User; totalQuotes: number; closingRatio: number; }[] => {
-    if (salesTeam.length === 0) return [];
+    if (!projects || salesTeam.length === 0) return [];
     return salesTeam.map(user => {
         const userProjects = projects.filter(p => p.assignedTo.id === user.id);
         
@@ -110,12 +120,16 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     onNavigateToProject(notification.projectId);
   };
 
-  if (areUsersLoading) {
+  if (areProjectsLoading || areUsersLoading) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
+  }
+  
+  if (error) {
+    throw error;
   }
 
   return (
