@@ -122,11 +122,13 @@ const motivationalPhrases = [
 type ProjectDashboardProps = {
   currentUserProfile: UserProfile;
   highlightedProjectId: string | null;
+  projects: Project[];
 };
 
 export default function ProjectDashboard({
   currentUserProfile,
   highlightedProjectId,
+  projects,
 }: ProjectDashboardProps) {
   const firestore = useFirestore();
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
@@ -146,24 +148,6 @@ export default function ProjectDashboard({
   const isManager = currentUserProfile.role === 'manager';
 
   const { toast } = useToast();
-
-  const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !currentUserProfile.role) {
-      return null;
-    }
-    if (currentUserProfile.role === 'manager') {
-      return collection(firestore, 'projects');
-    }
-    if (currentUserProfile.role === 'sales') {
-      return query(
-        collection(firestore, 'projects'),
-        where('assignedTo.id', '==', currentUserProfile.uid)
-      );
-    }
-    return null;
-  }, [firestore, currentUserProfile.uid, currentUserProfile.role]);
-
-  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
   const usersQuery = useMemoFirebase(() => {
     if (firestore && isManager) {
@@ -236,7 +220,6 @@ export default function ProjectDashboard({
 
 
   const filteredProjects = useMemo(() => {
-    if (!projects) return [];
     return projects
       .filter((project) =>
         (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -265,7 +248,7 @@ export default function ProjectDashboard({
 
 
   const stagnantProjects = useMemo(() => {
-    if (!now || !projects) return [];
+    if (!now) return [];
     return projects.filter(p =>
       (p.status === 'PENDING_CLIENT_INPUT' || p.status === 'INTERNAL_ELABORATION') &&
       differenceInHours(now, parseISO(p.lastInteractionDate)) > 48 &&
@@ -274,7 +257,7 @@ export default function ProjectDashboard({
   }, [projects, now]);
 
   const missedDeadlineProjects = useMemo(() => {
-    if (!now || !projects) return [];
+    if (!now) return [];
     return projects.filter(p =>
       p.deadline && isAfter(now, parseISO(p.deadline)) &&
       !['Approved', 'Closed (Lost)', 'Closed'].includes(p.status)
@@ -335,7 +318,6 @@ export default function ProjectDashboard({
   };
 
   const handlePriorityChange = (projectId: string, newPriority: Priority) => {
-    if (!projects) return;
     const project = projects.find(p => p.id === projectId);
     if (!project) return;
     onUpdateProject({ ...project, priority: newPriority, status: 'INTERNAL_ELABORATION' });
@@ -392,7 +374,6 @@ export default function ProjectDashboard({
   };
 
   const handleApproveQuote = (projectId: string) => {
-    if (!projects) return;
     const project = projects.find(p => p.id === projectId);
     if (!project || !isManager) return;
     onUpdateProject({...project, quoteApproved: true, managerFeedback: undefined });
@@ -404,7 +385,6 @@ export default function ProjectDashboard({
   }
 
   const handleSendBackQuote = (projectId: string, feedback: string) => {
-    if (!projects) return;
     const project = projects.find(p => p.id === projectId);
     if (!project || !isManager) return;
     onUpdateProject({
@@ -449,7 +429,6 @@ export default function ProjectDashboard({
   };
 
   const handleSaveAuditLog = (projectId: string, log: string) => {
-      if (!projects) return;
       const project = projects.find(p => p.id === projectId);
       if (!project) return;
       onUpdateProject({
@@ -470,7 +449,6 @@ export default function ProjectDashboard({
     notes: string,
     recontactDate?: string
   ) => {
-    if (!projects) return;
     const project = projects.find(p => p.id === projectId);
     if (!project) return;
 
@@ -491,7 +469,7 @@ export default function ProjectDashboard({
   };
 
 
-  if (areProjectsLoading || !now) {
+  if (!now) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

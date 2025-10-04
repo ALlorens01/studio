@@ -1,12 +1,14 @@
 
 "use client";
 
-import { useState } from 'react';
-import type { UserProfile } from '@/lib/types';
+import { useState, useMemo } from 'react';
+import type { UserProfile, Project } from '@/lib/types';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
 import { Loader2 } from 'lucide-react';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, query, where } from 'firebase/firestore';
 
 interface DataProviderProps {
     userProfile: UserProfile;
@@ -15,6 +17,26 @@ interface DataProviderProps {
 export default function DataProvider({ userProfile }: DataProviderProps) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
+
+  const firestore = useFirestore();
+
+  const projectsQuery = useMemoFirebase(() => {
+    if (!firestore || !userProfile?.role) {
+      return null;
+    }
+    if (userProfile.role === 'manager') {
+      return collection(firestore, 'projects');
+    }
+    if (userProfile.role === 'sales') {
+      return query(
+        collection(firestore, 'projects'),
+        where('assignedTo.id', '==', userProfile.uid)
+      );
+    }
+    return null;
+  }, [firestore, userProfile?.uid, userProfile?.role]);
+
+  const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
@@ -31,6 +53,14 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       </div>
     );
   }
+  
+  if (areProjectsLoading) {
+     return (
+      <div className="flex h-48 items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   const isManager = userProfile.role === 'manager';
 
@@ -44,6 +74,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         <ProjectDashboard
           currentUserProfile={userProfile}
           highlightedProjectId={highlightedProjectId}
+          projects={projects || []}
         />
       </TabsContent>
       {isManager && (
@@ -51,6 +82,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           <ReportingView 
             onNavigateToProject={handleNavigateToProject}
             currentUserProfile={userProfile}
+            projects={projects || []}
           />
         </TabsContent>
       )}
