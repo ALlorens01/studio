@@ -23,12 +23,29 @@ import { isThisMonth, parseISO, format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2 } from 'lucide-react';
+import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { useFirestore, useCollection } from '@/firebase';
-import { collection, query, where, getDocs } from 'firebase/firestore';
-import { FirestorePermissionError } from '@/firebase/errors';
-import { errorEmitter } from '@/firebase/error-emitter';
+import { useFirestore } from '@/firebase';
+import { collection, query, getDocs, onSnapshot, Query } from 'firebase/firestore';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { setDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { useToast } from '@/hooks/use-toast';
 
 
 type ReportingViewProps = {
@@ -40,9 +57,13 @@ type ReportingViewProps = {
 export default function ReportingView({ onNavigateToProject, currentUserProfile }: ReportingViewProps) {
   const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [salesTeam, setSalesTeam] = useState<User[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [areProjectsLoading, setAreProjectsLoading] = useState(true);
+  const [salesTeam, setSalesTeam] = useState<UserProfile[]>([]);
   const [areUsersLoading, setAreUsersLoading] = useState(false);
   
+  const { toast } = useToast();
+
   useEffect(() => {
     const sub = notificationsStore.subscribe(setNotifications);
     return () => sub.unsubscribe();
@@ -50,51 +71,50 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
 
   const isManager = currentUserProfile.role === 'manager';
 
-  const projectsQuery = useMemo(() => {
-    if (firestore && isManager) {
-      return collection(firestore, 'projects');
-    }
-    return null;
+  useEffect(() => {
+    if (!firestore || !isManager) {
+        setAreProjectsLoading(false);
+        return;
+    };
+
+    setAreProjectsLoading(true);
+    const projectsQuery = collection(firestore, 'projects');
+    const unsubscribe = onSnapshot(projectsQuery, (snapshot) => {
+        const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
+        setProjects(projectsData);
+        setAreProjectsLoading(false);
+    }, (error) => {
+        console.error("Error fetching projects:", error);
+        setAreProjectsLoading(false);
+    });
+
+    return () => unsubscribe();
   }, [firestore, isManager]);
 
-  const { data: projects, isLoading: areProjectsLoading, error } = useCollection<Project>(projectsQuery);
 
   useEffect(() => {
     if (isManager && firestore) {
-      const fetchUsers = async () => {
-        setAreUsersLoading(true);
-        try {
-          const usersQuery = collection(firestore, 'users');
-          const querySnapshot = await getDocs(usersQuery);
-          const usersData = querySnapshot.docs.map(doc => doc.data() as UserProfile);
-          const sales = usersData
-            .filter(u => u.role === 'sales')
-            .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-          setSalesTeam(sales);
-        } catch (error) {
-          console.error("Error fetching users:", error);
-          const permissionError = new FirestorePermissionError({
-            path: 'users',
-            operation: 'list',
-          });
-          errorEmitter.emit('permission-error', permissionError);
-        } finally {
-          setAreUsersLoading(false);
-        }
-      };
-      fetchUsers();
+      setAreUsersLoading(true);
+      const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+      const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
+        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+        setSalesTeam(usersData);
+        setAreUsersLoading(false);
+      }, (error) => {
+         console.error("Error fetching users:", error);
+         setAreUsersLoading(false);
+      });
+      return () => unsubscribe();
     }
   }, [isManager, firestore]);
 
   const projectsForReview = useMemo(() => {
-      if (!projects) return [];
       return projects
         .filter(p => p.status === 'REVISION_GERENCIAL')
         .sort((a, b) => parseISO(b.creationDate).getTime() - parseISO(a.creationDate).getTime());
   }, [projects]);
   
   const frozenPipelineProjects = useMemo(() => {
-    if (!projects) return [];
     return projects
       .filter(p => p.status === 'Closed (Lost)' && p.futureRecontactDate)
       .sort((a, b) => parseISO(a.futureRecontactDate!).getTime() - parseISO(b.futureRecontactDate!).getTime());
@@ -103,10 +123,10 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
   const unreadSyncRequests = notifications.filter(n => !n.read && n.type === 'sync_request');
   const unreadNewProjects = notifications.filter(n => !n.read && n.type === 'new_project');
   
-  const salesReport = useMemo((): { user: User; totalQuotes: number; closingRatio: number; }[] => {
-    if (!projects || salesTeam.length === 0) return [];
+  const salesReport = useMemo(() => {
+    if (projects.length === 0 || salesTeam.length === 0) return [];
     return salesTeam.map(user => {
-        const userProjects = projects.filter(p => p.assignedTo.id === user.id);
+        const userProjects = projects.filter(p => p.assignedTo.id === user.uid);
         
         const quotesThisMonth = userProjects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
 
@@ -119,8 +139,9 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
           user,
           totalQuotes: quotesThisMonth,
           closingRatio: parseFloat(closingRatio.toFixed(2)),
+          projectCount: userProjects.length,
         };
-    });
+    }).sort((a, b) => a.user.displayName.localeCompare(b.user.displayName));
   }, [projects, salesTeam]);
 
 
@@ -133,7 +154,17 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     onNavigateToProject(notification.projectId);
   };
 
-  if (areProjectsLoading) {
+  const handleDeleteUser = (userId: string) => {
+      if (!firestore) return;
+      const userRef = doc(firestore, 'users', userId);
+      deleteDocumentNonBlocking(userRef);
+      toast({
+        title: 'Vendedor Eliminado',
+        description: 'El usuario ha sido eliminado del sistema.',
+      });
+  };
+
+  if (areProjectsLoading || areUsersLoading) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -141,15 +172,12 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
     );
   }
   
-  if (error) {
-    throw error;
-  }
-  
   if (!isManager) {
     return null; // Should not happen if routing is correct, but as a safeguard.
   }
 
   return (
+    <TooltipProvider>
     <div className="space-y-8">
        <Card className="border-orange-500 bg-orange-50">
         <CardHeader>
@@ -231,35 +259,114 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
 
       <Card>
         <CardHeader>
-          <CardTitle className="font-headline text-3xl">Informe de Rendimiento de Ventas</CardTitle>
+          <CardTitle className="font-headline text-3xl flex items-center gap-3"><Users2 /> Gestión de Vendedores</CardTitle>
           <CardDescription>
-            Métricas clave de rendimiento para cada vendedor.
+            Supervisar y gestionar el equipo de ventas. Los vendedores solo pueden ser eliminados si no tienen proyectos asignados.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {areUsersLoading ? (
-            <div className="flex justify-center items-center h-24">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Vendedor</TableHead>
-                  <TableHead>Total de Cotizaciones Enviadas (Este Mes)</TableHead>
-                  <TableHead>Tasa de Cierre (Ganadas/Total Cerradas)</TableHead>
+                  <TableHead>Proyectos Asignados</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {salesReport.map(({ user, projectCount }) => (
+                  <TableRow key={user.uid}>
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <Avatar className="h-9 w-9">
+                          <AvatarImage src={user.photoURL} alt={user.displayName} />
+                          <AvatarFallback>{user.displayName?.charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <div className="font-medium">{user.displayName}</div>
+                          <div className="text-sm text-muted-foreground">{user.email}</div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                        <Badge variant={projectCount > 0 ? "secondary" : "outline"}>{projectCount}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                       <Tooltip>
+                        <TooltipTrigger asChild>
+                          {/* Span is needed for Tooltip to work on a disabled button */}
+                          <span> 
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  disabled={projectCount > 0}
+                                >
+                                  <Trash2 className="h-4 w-4 text-red-600" />
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>¿Está seguro?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    Esta acción no se puede deshacer. Esto eliminará permanentemente al vendedor <span className="font-semibold">{user.displayName}</span> de la base de datos.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={() => handleDeleteUser(user.uid)}
+                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                  >
+                                    Sí, eliminar vendedor
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          </span>
+                        </TooltipTrigger>
+                        {projectCount > 0 && (
+                          <TooltipContent>
+                            <p className="flex items-center gap-2"><ShieldAlert className="h-4 w-4" /> Reasigne los {projectCount} proyectos para poder eliminar.</p>
+                          </TooltipContent>
+                        )}
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+        </CardContent>
+      </Card>
+
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-headline text-3xl">Informe de Rendimiento de Ventas</CardTitle>
+          <CardDescription>
+            Métricas clave de rendimiento para cada vendedor este mes.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Vendedor</TableHead>
+                  <TableHead>Total de Cotizaciones Enviadas</TableHead>
+                  <TableHead>Tasa de Cierre (Ganadas/Total)</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {salesReport.map(({ user, totalQuotes, closingRatio }) => (
-                  <TableRow key={user.id}>
+                  <TableRow key={user.uid}>
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <Avatar className="h-8 w-8">
-                          <AvatarImage src={user.avatarUrl} alt={user.name} />
-                          <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                          <AvatarImage src={user.photoURL} alt={user.displayName} />
+                          <AvatarFallback>{user.displayName.charAt(0)}</AvatarFallback>
                         </Avatar>
-                        <span className="font-medium">{user.name}</span>
+                        <span className="font-medium">{user.displayName}</span>
                       </div>
                     </TableCell>
                     <TableCell>{totalQuotes}</TableCell>
@@ -268,7 +375,6 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
                 ))}
               </TableBody>
             </Table>
-          )}
         </CardContent>
       </Card>
       
@@ -301,7 +407,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
                     <TableCell>{project.assignedTo.name}</TableCell>
                     <TableCell>{project.futureRecontactDate ? format(parseISO(project.futureRecontactDate), 'd MMM, yyyy', { locale: es }) : 'N/A'}</TableCell>
                     <TableCell>{project.reasonForLoss}</TableCell>
-                    <TableCell className="whitespace-normal">
+                    <TableCell className="whitespace-normal max-w-xs">
                       {project.closingNotes}
                     </TableCell>
                   </TableRow>
@@ -314,6 +420,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile 
         </CardContent>
       </Card>
     </div>
+    </TooltipProvider>
   );
 }
 
