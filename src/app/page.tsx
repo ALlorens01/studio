@@ -12,7 +12,7 @@ import AppHeader from '@/components/app-header';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile } from '@/lib/types';
+import type { Project, UserProfile, User } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -170,7 +170,7 @@ export default function Home() {
   }
   
   // This gate ensures we don't render the dashboard until we have the user's profile
-  // and have at least attempted to load their projects.
+  // and have at least attempted to load their projects by having a valid query.
   if (areProjectsLoading && projectsQuery) {
     return (
      <div className="flex h-screen items-center justify-center">
@@ -211,4 +211,3 @@ export default function Home() {
     </div>
   );
 }
-
