@@ -2,9 +2,6 @@
 "use client";
 
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
-
 import {
   Table,
   TableBody,
@@ -123,6 +120,8 @@ type ProjectDashboardProps = {
   onUpdateProject: (project: Partial<Project> & { id: string }) => void;
   onAddProject: (project: Omit<Project, 'id'>) => void;
   highlightedProjectId: string | null;
+  salesTeam: User[];
+  areUsersLoading: boolean;
 };
 
 export default function ProjectDashboard({
@@ -131,6 +130,8 @@ export default function ProjectDashboard({
   onUpdateProject,
   onAddProject,
   highlightedProjectId,
+  salesTeam,
+  areUsersLoading,
 }: ProjectDashboardProps) {
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
   const [isAiModalOpen, setAiModalOpen] = useState(false);
@@ -147,34 +148,6 @@ export default function ProjectDashboard({
 
   const highlightedRowRef = useRef<HTMLTableRowElement>(null);
   const isManager = currentUserProfile.role === 'manager';
-  const firestore = useFirestore();
-
-  const usersQuery = useMemoFirebase(() => {
-    // This logic is now safer as it's isolated and depends on the manager role.
-    if (firestore && isManager) {
-      return collection(firestore, 'users');
-    }
-    return null;
-  }, [firestore, isManager]);
-
-  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
-
-  const salesTeam = useMemo((): User[] => {
-    if (isManager && usersData) {
-      return usersData
-        .filter(u => u.role === 'sales')
-        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-    }
-    // For a sales user, their team is just them.
-    if (!isManager && currentUserProfile) {
-        return [{
-          id: currentUserProfile.uid,
-          name: currentUserProfile.displayName,
-          avatarUrl: currentUserProfile.photoURL,
-        }];
-    }
-    return [];
-  }, [isManager, usersData, currentUserProfile]);
 
   useEffect(() => {
     setNow(new Date());
@@ -736,5 +709,3 @@ export default function ProjectDashboard({
     </>
   );
 }
-
-    

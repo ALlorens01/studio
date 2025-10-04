@@ -3,11 +3,11 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { doc, collection, query, where, addDoc, setDoc } from 'firebase/firestore';
+import { collection, query, where, addDoc, doc, setDoc } from 'firebase/firestore';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile } from '@/lib/types';
+import type { Project, UserProfile, User } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
@@ -26,19 +26,47 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const isManager = userProfile.role === 'manager';
 
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore) return null; // Should not happen, but a good guard
-
-    if (isManager) {
-      return collection(firestore, 'projects');
-    } else {
-      return query(
-        collection(firestore, 'projects'),
-        where('assignedTo.id', '==', userProfile.uid)
-      );
+    if (!firestore || !userProfile.role) { // Wait for role to be available
+        return null;
     }
-  }, [firestore, isManager, userProfile.uid]);
+    
+    if (isManager) {
+        return collection(firestore, 'projects');
+    } else {
+        return query(
+            collection(firestore, 'projects'),
+            where('assignedTo.id', '==', userProfile.uid)
+        );
+    }
+  }, [firestore, userProfile.role, userProfile.uid, isManager]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
+  
+  const usersQuery = useMemoFirebase(() => {
+    if (firestore && isManager) {
+      return collection(firestore, 'users');
+    }
+    return null;
+  }, [firestore, isManager]);
+
+  const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
+
+  const salesTeam = useMemo((): User[] => {
+    if (isManager && usersData) {
+      return usersData
+        .filter(u => u.role === 'sales')
+        .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+    }
+    if (!isManager && userProfile) {
+        return [{
+          id: userProfile.uid,
+          name: userProfile.displayName,
+          avatarUrl: userProfile.photoURL,
+        }];
+    }
+    return [];
+  }, [isManager, usersData, userProfile]);
+
 
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
@@ -90,7 +118,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     }
   }, [firestore, userProfile, toast]);
   
-  if (areProjectsLoading) {
+  if (areProjectsLoading || (isManager && areUsersLoading)) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -111,6 +139,8 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           onUpdateProject={handleUpdateProject}
           onAddProject={handleAddProject}
           highlightedProjectId={highlightedProjectId}
+          salesTeam={salesTeam}
+          areUsersLoading={areUsersLoading}
         />
       </TabsContent>
       {isManager && (
@@ -119,6 +149,8 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             projects={projects || []}
             onNavigateToProject={handleNavigateToProject}
             currentUserProfile={userProfile}
+            salesTeam={salesTeam}
+            areUsersLoading={areUsersLoading}
           />
         </TabsContent>
       )}

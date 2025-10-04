@@ -1,11 +1,11 @@
 
 "use client";
 
-import { useState, useCallback } from 'react';
-import { useUser, useFirestore } from '@/firebase';
-import { doc } from 'firebase/firestore';
+import { useState } from 'react';
+import { useUser } from '@/firebase';
 import { GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { useAuth } from '@/firebase/provider';
+import { useAuth, useFirestore } from '@/firebase/provider';
+import { doc } from 'firebase/firestore';
 import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 
 import AppHeader from '@/components/app-header';
@@ -109,4 +109,3 @@ export default function Home() {
     </div>
   );
 }
-
