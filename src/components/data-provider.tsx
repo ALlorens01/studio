@@ -21,17 +21,19 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [projects, setProjects] = useState<Project[]>([]);
   const [salesTeam, setSalesTeam] = useState<User[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  
+  const [areProjectsLoading, setAreProjectsLoading] = useState(true);
+  const [areUsersLoading, setAreUsersLoading] = useState(true);
+
   const isManager = userProfile.role === 'manager';
 
+  // Effect for fetching projects
   useEffect(() => {
-    if (!firestore || !userProfile.uid) {
-      setIsLoading(false);
+    if (!firestore) {
+      setAreProjectsLoading(false);
       return;
     }
-
-    setIsLoading(true);
+    
+    setAreProjectsLoading(true);
 
     const projectsQuery = isManager
       ? query(collection(firestore, 'projects'))
@@ -41,47 +43,58 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
-        if (!isManager) setIsLoading(false);
+        setAreProjectsLoading(false);
       },
       (error) => {
         const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
         errorEmitter.emit('permission-error', permissionError);
-        setIsLoading(false);
+        setAreProjectsLoading(false);
       }
     );
 
-    let unsubscribeUsers = () => {};
-    if (isManager) {
-        const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
-        unsubscribeUsers = onSnapshot(usersQuery,
-            (snapshot) => {
-                const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
-                const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-                setSalesTeam(sales);
-                setIsLoading(false);
-            },
-            (error) => {
-                const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
-                errorEmitter.emit('permission-error', permissionError);
-                setIsLoading(false);
-            }
-        );
-    } else {
+    return () => unsubscribeProjects();
+  }, [firestore, userProfile.uid, isManager]);
+
+  // Effect for fetching sales team (ONLY for managers)
+  useEffect(() => {
+    if (!firestore) {
+      setAreUsersLoading(false);
+      return;
+    }
+    
+    if (!isManager) {
         setSalesTeam([]);
+        setAreUsersLoading(false);
+        return;
     }
 
-    return () => {
-      unsubscribeProjects();
-      unsubscribeUsers();
-    };
-  }, [firestore, userProfile.uid, isManager]);
+    setAreUsersLoading(true);
+    const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+    const unsubscribeUsers = onSnapshot(usersQuery,
+      (snapshot) => {
+        const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+        const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+        setSalesTeam(sales);
+        setAreUsersLoading(false);
+      },
+      (error) => {
+        const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
+        errorEmitter.emit('permission-error', permissionError);
+        setAreUsersLoading(false);
+      }
+    );
+
+    return () => unsubscribeUsers();
+  }, [firestore, isManager]);
 
 
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
     // Highlighting logic is handled in ProjectDashboard
   };
-  
+
+  const isLoading = areProjectsLoading || areUsersLoading;
+
   if (isLoading) {
     return (
       <div className="flex h-48 items-center justify-center">
