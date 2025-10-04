@@ -156,29 +156,18 @@ export default function ProjectDashboard({
   useEffect(() => {
     if (!firestore) return;
 
-    let q: Query | null = null;
-    if (currentUserProfile.role === 'manager') {
-      q = collection(firestore, 'projects');
-    } else if (currentUserProfile.role === 'sales') {
-      q = query(
-        collection(firestore, 'projects'),
-        where('assignedTo.id', '==', currentUserProfile.uid)
-      );
-    }
+    let q: Query | null = collection(firestore, 'projects');
     
-    if (q) {
-      getDocs(q).then(snapshot => {
-        const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
-        setProjects(projectsData);
-        setAreProjectsLoading(false);
-      }).catch(error => {
-        console.error("Error fetching projects: ", error);
-        setAreProjectsLoading(false);
-      });
-    } else {
+    getDocs(q).then(snapshot => {
+      const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
+      setProjects(projectsData);
       setAreProjectsLoading(false);
-    }
-  }, [firestore, currentUserProfile.uid, currentUserProfile.role]);
+    }).catch(error => {
+      console.error("Error fetching projects: ", error);
+      setAreProjectsLoading(false);
+    });
+
+  }, [firestore]);
   
   useEffect(() => {
     if (isManager && firestore) {
@@ -214,9 +203,15 @@ export default function ProjectDashboard({
       if (!firestore) return;
       const projectRef = doc(firestore, 'projects', projectId);
       const dataWithTimestamp = { ...updateData, lastInteractionDate: new Date().toISOString() };
-      updateDocumentNonBlocking(projectRef, dataWithTimestamp);
+      
+      const updatePayload: any = { ...dataWithTimestamp };
+      if (updateData.stagnationAuditLog === null) {
+          updatePayload.stagnationAuditLog = deleteField();
+      }
+
+      updateDocumentNonBlocking(projectRef, updatePayload);
       // Optimistically update local state
-      setProjects(prevProjects => prevProjects.map(p => p.id === projectId ? { ...p, ...dataWithTimestamp } : p));
+      setProjects(prevProjects => prevProjects.map(p => p.id === projectId ? { ...p, ...updatePayload } : p));
 
   }, [firestore]);
 
@@ -263,7 +258,13 @@ export default function ProjectDashboard({
 
 
   const filteredProjects = useMemo(() => {
-    return projects
+    let projectsToFilter = projects;
+    if (!isManager) {
+        // Sales role sees their projects plus any in manager review
+        // This logic is now simpler: just show all projects, interaction is disabled elsewhere
+    }
+
+    return projectsToFilter
       .filter((project) =>
         (project.clientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         project.assignedTo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -276,7 +277,7 @@ export default function ProjectDashboard({
         (project) =>
           filterPriority === 'all' || project.priority === filterPriority
       );
-  }, [projects, searchQuery, filterAssignee, filterPriority]);
+  }, [projects, searchQuery, filterAssignee, filterPriority, isManager, currentUserProfile.uid]);
 
   useEffect(() => {
     if (highlightedProjectId && filteredProjects.find(p => p.id === highlightedProjectId)) {
@@ -352,9 +353,9 @@ export default function ProjectDashboard({
         return;
       }
     }
-    const updateData: Partial<Project> & {stagnationAuditLog?: any} = { status: newStatus };
+    const updateData: Partial<Project> = { status: newStatus };
     if (project.stagnationAuditLog) {
-        updateData.stagnationAuditLog = deleteField();
+        (updateData as any).stagnationAuditLog = deleteField();
     }
 
     onUpdateProject(project.id, updateData);
@@ -646,6 +647,7 @@ export default function ProjectDashboard({
             </TableHeader>
             <TableBody>
               {filteredProjects.map((project) => {
+                const isInteractionAllowed = isManager || project.assignedTo.id === currentUserProfile.uid;
                 const isStagnant = stagnantProjects.some(p => p.id === project.id);
                 const followUpPrompt = getFollowUpPrompt(project);
 
@@ -659,6 +661,7 @@ export default function ProjectDashboard({
                 };
                 
                 const getTooltipContent = () => {
+                  if (!isInteractionAllowed) return 'No tienes permiso para editar este proyecto.';
                   if (project.status === 'REVISION_GERENCIAL' && !isManager) {
                     return 'Acción del gerente requerida.';
                   }
@@ -681,7 +684,8 @@ export default function ProjectDashboard({
                       isStagnant ? 'bg-red-50' : '',
                       project.managerFeedback ? 'bg-yellow-50' : '',
                       isHighlighted ? 'bg-blue-100/70 animate-pulse-once' : '',
-                      project.status === 'REVISION_GERENCIAL' ? 'bg-orange-50' : ''
+                      project.status === 'REVISION_GERENCIAL' ? 'bg-orange-50' : '',
+                      !isInteractionAllowed ? 'opacity-70' : ''
                     )}
                   >
                     <TableCell className="font-medium">
@@ -725,7 +729,7 @@ export default function ProjectDashboard({
                       <Select
                         value={project.status}
                         onValueChange={(value: Status) => handleStatusChange(project, value)}
-                        disabled={project.status === 'REVISION_GERENCIAL' && !isManager}
+                        disabled={!isInteractionAllowed || (project.status === 'REVISION_GERENCIAL' && !isManager)}
                       >
                           <SelectTrigger className="w-48 focus:ring-0 focus:ring-offset-0 border-0 shadow-none bg-transparent disabled:opacity-50 disabled:cursor-not-allowed">
                               <SelectValue>
@@ -737,7 +741,7 @@ export default function ProjectDashboard({
                                   <SelectItem
                                     key={status}
                                     value={status}
-                                    disabled={isStatusChangeDisabled(status as Status)}
+                                    disabled={!isInteractionAllowed || isStatusChangeDisabled(status as Status)}
                                   >
                                       <Badge className={`${statusStyles[status as Status]} hover:${statusStyles[status as Status]}`}>{statusTranslations[status as Status]}</Badge>
                                   </SelectItem>
@@ -756,7 +760,7 @@ export default function ProjectDashboard({
                       </div>
                     </TableCell>
                      <TableCell>
-                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left" disabled={!isManager || project.status !== 'REVISION_GERENCIAL'}>
+                      <button onClick={() => handleSetPriorityClick(project)} className="w-full text-left" disabled={!isInteractionAllowed || !isManager || project.status !== 'REVISION_GERENCIAL'}>
                         <Badge variant="outline" className={cn(priorityStyles[project.priority], "cursor-pointer hover:bg-muted/50 w-full justify-center disabled:cursor-not-allowed disabled:opacity-60")}>
                            {project.status === 'REVISION_GERENCIAL' ? <Star className="h-3 w-3 mr-1"/> : null} {priorityTranslations[project.priority]}
                         </Badge>
@@ -769,37 +773,37 @@ export default function ProjectDashboard({
                     <TableCell>
                       <div className="flex items-center gap-2">
                         {isManager && project.quoteUploaded && !project.quoteApproved && project.status !== 'REVISION_GERENCIAL' && (
-                           <Button variant="ghost" size="icon" onClick={() => handleReviewQuoteClick(project)} title="Revisar Cotización">
+                           <Button variant="ghost" size="icon" onClick={() => handleReviewQuoteClick(project)} title="Revisar Cotización" disabled={!isInteractionAllowed}>
                              <Gavel className={cn("h-5 w-5", project.managerFeedback ? "text-yellow-600" : "text-blue-600")} />
                              <span className="sr-only">Revisar Cotización</span>
                            </Button>
                         )}
                         {isStagnant && (
-                          <Button variant="ghost" size="icon" onClick={() => handleStagnationClick(project)} title="CRÍTICO: Proyecto Estancado">
+                          <Button variant="ghost" size="icon" onClick={() => handleStagnationClick(project)} title="CRÍTICO: Proyecto Estancado" disabled={!isInteractionAllowed}>
                             <AlertCircle className="h-5 w-5 text-red-600 animate-pulse" />
                             <span className="sr-only">CRÍTICO: Proyecto Estancado</span>
                           </Button>
                         )}
                         {getNeedsAttention(project) && !isStagnant && (
-                          <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)} title="Necesita Atención">
+                          <Button variant="ghost" size="icon" onClick={() => handleNeedsAttentionClick(project)} title="Necesita Atención" disabled={!isInteractionAllowed}>
                             <AlertTriangle className="h-5 w-5 text-yellow-600" />
                             <span className="sr-only">Necesita Atención</span>
                           </Button>
                         )}
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0">
+                            <Button variant="ghost" className="h-8 w-8 p-0" disabled={!isInteractionAllowed}>
                               <span className="sr-only">Abrir menú</span>
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => handleSimulateUpload(project)} disabled={project.quoteUploaded && !project.managerFeedback || project.status === 'REVISION_GERENCIAL'}>
+                            <DropdownMenuItem onClick={() => handleSimulateUpload(project)} disabled={!isInteractionAllowed || (project.quoteUploaded && !project.managerFeedback) || project.status === 'REVISION_GERENCIAL'}>
                               <FileUp className="mr-2 h-4 w-4" />
                               Cargar Cotización
                             </DropdownMenuItem>
                             {isManager && (
-                              <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteProject(project.id)}>
+                              <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteProject(project.id)} disabled={!isInteractionAllowed}>
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 Eliminar Proyecto
                               </DropdownMenuItem>
@@ -831,3 +835,4 @@ export default function ProjectDashboard({
     </>
   );
 }
+
