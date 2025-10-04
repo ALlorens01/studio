@@ -53,16 +53,16 @@ export default function Home() {
 
   // This query is ONLY for managers and will not run for sales users.
   const usersQuery = useMemoFirebase(() => {
+    // Only construct the query if the user is a manager.
     if (firestore && isManager) {
       return collection(firestore, 'users');
     }
-    return null; // Return null for non-managers
+    return null; // Return null for non-managers to prevent any query from running.
   }, [firestore, isManager]);
 
   const { data: usersData, isLoading: areUsersLoading } = useCollection<UserProfile>(usersQuery);
 
   const salesTeam = useMemo((): User[] => {
-    // This now correctly handles all cases without causing a crash.
     if (isManager && usersData) {
       return usersData
         .filter(u => u.role === 'sales')

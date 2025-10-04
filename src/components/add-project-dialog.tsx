@@ -295,3 +295,5 @@ export default function AddProjectDialog({ open, onOpenChange, onAddProject, cur
     </Dialog>
   );
 }
+
+    
