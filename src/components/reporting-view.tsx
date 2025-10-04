@@ -41,6 +41,7 @@ export default function ReportingView({ projects, onNavigateToProject, currentUs
   const isManager = currentUserProfile.role === 'manager';
   
   const usersQuery = useMemoFirebase(() => {
+    // This logic is now safer as it's isolated and depends on the manager role.
     if (firestore && isManager) {
       return collection(firestore, 'users');
     }

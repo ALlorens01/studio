@@ -150,6 +150,7 @@ export default function ProjectDashboard({
   const firestore = useFirestore();
 
   const usersQuery = useMemoFirebase(() => {
+    // This logic is now safer as it's isolated and depends on the manager role.
     if (firestore && isManager) {
       return collection(firestore, 'users');
     }
@@ -164,6 +165,7 @@ export default function ProjectDashboard({
         .filter(u => u.role === 'sales')
         .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
+    // For a sales user, their team is just them.
     if (!isManager && currentUserProfile) {
         return [{
           id: currentUserProfile.uid,
