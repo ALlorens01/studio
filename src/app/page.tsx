@@ -11,7 +11,7 @@ import AppHeader from '@/components/app-header';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
-import type { Project, UserProfile, User } from '@/lib/types';
+import type { Project, UserProfile } from '@/lib/types';
 import { addNotification } from '@/lib/notifications';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -29,7 +29,7 @@ export default function Home() {
   const [highlightedProjectId, setHighlightedProjectId] = useState<string | null>(null);
 
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile) return null; // Wait for profile
+    if (!firestore || !userProfile || !userProfile.role) return null; // Wait for profile AND role
 
     if (userProfile.role === 'manager') {
       // Managers can see all projects
@@ -132,8 +132,8 @@ export default function Home() {
     }
   }, [firestore, userProfile, toast]);
   
-  // This is the definitive loading gate. Nothing renders until we know who the user is.
-  const isLoading = isUserLoading || !userProfile || areProjectsLoading;
+  // This is the definitive loading gate. Nothing renders until we know who the user is and have their initial data.
+  const isLoading = isUserLoading || !userProfile || !userProfile.role || areProjectsLoading;
 
   if (isUserLoading || !userProfile) {
      return (
