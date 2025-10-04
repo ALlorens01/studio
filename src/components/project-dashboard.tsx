@@ -161,7 +161,7 @@ export default function ProjectDashboard({
       );
     }
     return null;
-  }, [firestore, currentUserProfile?.role, currentUserProfile?.uid]);
+  }, [firestore, currentUserProfile.role, currentUserProfile.uid]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
