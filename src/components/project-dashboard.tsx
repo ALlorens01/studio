@@ -123,12 +123,14 @@ type ProjectDashboardProps = {
   currentUserProfile: UserProfile;
   highlightedProjectId: string | null;
   projects: Project[];
+  isLoading: boolean;
 };
 
 export default function ProjectDashboard({
   currentUserProfile,
   highlightedProjectId,
   projects,
+  isLoading,
 }: ProjectDashboardProps) {
   const firestore = useFirestore();
   const [isAddDialogOpen, setAddDialogOpen] = useState(false);
@@ -469,7 +471,7 @@ export default function ProjectDashboard({
   };
 
 
-  if (!now) {
+  if (isLoading || !now) {
     return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

@@ -21,7 +21,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const firestore = useFirestore();
 
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile?.role) {
+    if (!firestore || !userProfile.uid || !userProfile.role) {
       return null;
     }
     if (userProfile.role === 'manager') {
@@ -34,7 +34,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       );
     }
     return null;
-  }, [firestore, userProfile?.uid, userProfile?.role]);
+  }, [firestore, userProfile.uid, userProfile.role]);
 
   const { data: projects, isLoading: areProjectsLoading } = useCollection<Project>(projectsQuery);
 
@@ -45,16 +45,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     setTimeout(() => setHighlightedProjectId(null), 2000); 
   };
   
-  if (!userProfile.role) {
-     return (
-      <div className="flex h-48 items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-        <p className="ml-4">Finalizing profile...</p>
-      </div>
-    );
-  }
-  
-  if (areProjectsLoading) {
+  if (areProjectsLoading && !projects) {
      return (
       <div className="flex h-48 items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -75,6 +66,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           currentUserProfile={userProfile}
           highlightedProjectId={highlightedProjectId}
           projects={projects || []}
+          isLoading={areProjectsLoading}
         />
       </TabsContent>
       {isManager && (
