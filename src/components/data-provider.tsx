@@ -44,11 +44,14 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       return;
     }
     
-    // If the user is a manager, but the query isn't ready, wait.
+    // If the user is a manager, but the query isn't ready (e.g. firestore not initialized), wait.
     if (!usersQuery) {
+        setIsLoading(false); // Not a manager or no firestore, stop loading
         return;
     }
 
+    // At this point, we are a manager and have a query, so start listening.
+    setIsLoading(true);
     const unsubscribe = onSnapshot(usersQuery, (snapshot) => {
       const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
       const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
