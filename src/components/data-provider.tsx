@@ -3,7 +3,8 @@
 
 import { useState, useCallback, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, query, where, addDoc, doc, setDoc } from 'firebase/firestore';
+import { collection, query, where, addDoc, doc } from 'firebase/firestore';
+import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import ProjectDashboard from '@/components/project-dashboard';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
@@ -26,7 +27,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const isManager = userProfile.role === 'manager';
 
   const projectsQuery = useMemoFirebase(() => {
-    if (!firestore || !userProfile.role) { // Wait for role to be available
+    if (!firestore || !userProfile.role) { // Explicitly wait for the role
         return null;
     }
     
@@ -57,6 +58,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         .filter(u => u.role === 'sales')
         .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
     }
+    // For a sales user, the "team" is just themselves.
     if (!isManager && userProfile) {
         return [{
           id: userProfile.uid,
@@ -78,7 +80,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     if (!firestore) return;
     const projectRef = doc(firestore, 'projects', updatedProject.id);
     const updateData = { ...updatedProject, lastInteractionDate: new Date().toISOString() };
-    setDoc(projectRef, updateData, { merge: true });
+    setDocumentNonBlocking(projectRef, updateData, { merge: true });
   }, [firestore]);
 
 
@@ -88,7 +90,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     
     try {
         const docRef = await addDoc(projectsCollection, newProjectData);
-        await setDoc(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
+        setDocumentNonBlocking(doc(firestore, 'projects', docRef.id), { id: docRef.id }, { merge: true });
         
         addNotification({
             id: `new-proj-${docRef.id}`,
