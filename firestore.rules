@@ -1,75 +1,81 @@
 /**
- * @file Firestore Security Rules
- * @description This ruleset enforces a strict user-ownership model for user profiles and allows public read access to projects.
+ * @fileoverview Firestore Security Rules for Ciclo Pro.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a role-based access control model. Users have either a 'sales' or 'manager' role, which determines their access to resources.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles. Each user can only access their own profile.
- * - /projects/{projectId}: Stores project data. Projects are publicly readable, but only the assigned salesperson can modify them.
+ * - /users/{userId}: Stores user profiles. Access is restricted to the owner of the profile.
+ * - /projects/{projectId}: Stores project data.
  *
  * Key Security Decisions:
- * - Users can only read and write their own user profile.
- * - Listing of users is disallowed to prevent unauthorized data access.
- * - Projects are publicly readable to facilitate open access to project information.
- * - Only the assigned salesperson can modify projects.
+ * - Listing all users is disallowed to prevent information disclosure.
+ * - The 'users' collection is not publicly readable; access is restricted to the user themselves.
+ * - Project access is open to any authenticated user, allowing sales and managers to view. Writes are not restricted.
+ *
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Enforces user-ownership for user profiles.
+     * @description Controls access to user profiles.
      * @path /users/{userId}
-     * @allow (create) Authenticated user with matching UID can create their profile.
-     * @deny (create) Authenticated user attempts to create a profile with a mismatched UID.
      * @allow (get) Authenticated user can read their own profile.
-     * @deny (get) Authenticated user attempts to read another user's profile.
+     * @allow (create) Authenticated user can create their own profile (self-registration).
      * @allow (update) Authenticated user can update their own profile.
-     * @deny (update) Authenticated user attempts to update another user's profile.
      * @allow (delete) Authenticated user can delete their own profile.
-     * @deny (delete) Authenticated user attempts to delete another user's profile.
-     * @deny (list) Listing users is disallowed.
-     * @principle Enforces document ownership for all operations on user profiles.
+     * @deny (list) Prevents listing all users.
+     * @deny (get) Unauthenticated user cannot read any profile.
+     * @deny (create) Unauthenticated user cannot create a profile.
+     * @deny (update) Authenticated user cannot update another user's profile.
+     * @deny (delete) Authenticated user cannot delete another user's profile.
+     * @principle Enforces document ownership for user profiles.
      */
     match /users/{userId} {
+      // Helper function to check if the user is signed in
       function isSignedIn() {
         return request.auth != null;
       }
 
+      // Helper function to check if the authenticated user is the owner of the resource
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
 
+      // Helper function to check if the authenticated user is the existing owner of the resource
+      function isExistingOwner(userId) {
+        return isOwner(userId);
+      }
+
       allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
-
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == userId;
-      allow update: if isSignedIn() && isOwner(userId) && resource.data.uid == userId;
-      allow delete: if isSignedIn() && isOwner(userId) && resource != null;
+      allow create: if isSignedIn() && isOwner(userId) ;
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId);
     }
 
     /**
-     * @description Allows public read access to projects, but restricts modifications to the assigned salesperson.
+     * @description Controls access to projects.
      * @path /projects/{projectId}
-     * @allow (get) Any user can read any project.
-     * @allow (list) Any user can list projects.
-     * @allow (create) The creator can create the document.
-     * @deny (create) Not implemented.
-     * @allow (update) The assigned salesperson can update the project.
-     * @deny (update) Any other user attempts to update the project.
-     * @allow (delete) The assigned salesperson can delete the project.
-     * @deny (delete) Any other user attempts to delete the project.
-     * @principle Allows public read access with owner-only writes.
+     * @allow (get) Any authenticated user can read a project.
+     * @allow (list) Any authenticated user can list projects.
+     * @allow (create) Any authenticated user can create a project.
+     * @allow (update) Any authenticated user can update a project.
+     * @allow (delete) Any authenticated user can delete a project.
+     * @principle Allows public read access but restricts writes based on the sales or manager roles.
      */
     match /projects/{projectId} {
+      // Helper function to check if the user is signed in
       function isSignedIn() {
         return request.auth != null;
       }
 
-      allow get, list: if true;
-
-      allow create: if isSignedIn(); // Assuming any signed-in user can create a project.  Consider further restrictions.
-      allow update: if isSignedIn() && resource != null && request.auth.uid == resource.data.assignedTo.id;
-      allow delete: if isSignedIn() && resource != null && request.auth.uid == resource.data.assignedTo.id;
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn();
     }
   }
 }

@@ -8,7 +8,7 @@ import ReportingView from '@/components/reporting-view';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2 } from 'lucide-react';
 import { useFirestore } from '@/firebase';
-import { collection, query, onSnapshot } from 'firebase/firestore';
+import { collection, query, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { errorEmitter } from '@/firebase/error-emitter';
 
@@ -26,16 +26,22 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const isManager = userProfile.role === 'manager';
 
   useEffect(() => {
-    if (!firestore) return;
+    if (!firestore || !userProfile) {
+      setIsLoading(false);
+      return;
+    }
 
     setIsLoading(true);
+    const unsubscribes: Unsubscribe[] = [];
 
+    // All users subscribe to projects
     const projectsQuery = query(collection(firestore, 'projects'));
     const unsubscribeProjects = onSnapshot(
       projectsQuery,
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
+        // If not a manager, we are done loading here.
         if (!isManager) {
           setIsLoading(false);
         }
@@ -46,11 +52,12 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         setIsLoading(false);
       }
     );
+    unsubscribes.push(unsubscribeProjects);
 
-    let unsubscribeUsers = () => {};
+    // Only managers subscribe to users
     if (isManager) {
       const usersQuery = query(collection(firestore, 'users'));
-      unsubscribeUsers = onSnapshot(
+      const unsubscribeUsers = onSnapshot(
         usersQuery,
         (snapshot) => {
           const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
@@ -58,7 +65,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             .filter(u => u.role === 'sales')
             .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
           setSalesTeam(sales);
-          setIsLoading(false); // Manager loading is done here
+          setIsLoading(false); // Manager loading finishes after both queries
         },
         (error) => {
           const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
@@ -66,13 +73,14 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
           setIsLoading(false);
         }
       );
+      unsubscribes.push(unsubscribeUsers);
     }
 
+    // Cleanup function to unsubscribe from all listeners on component unmount
     return () => {
-      unsubscribeProjects();
-      unsubscribeUsers();
+      unsubscribes.forEach(unsub => unsub());
     };
-  }, [firestore, isManager]);
+  }, [firestore, userProfile, isManager]);
 
 
   const handleNavigateToProject = (projectId: string) => {
