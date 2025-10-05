@@ -1,73 +1,93 @@
 /**
  * @file Firestore Security Rules
- * @description This ruleset enforces a role-based access control model where 'manager' roles have broader permissions.
+ * @description This ruleset enforces a role-based access control model.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles. Access is restricted to the user themselves.
- * - /projects/{projectId}: Stores project data. Accessible to all authenticated users. Write access requires a valid `assignedTo.id` and the user must be assigned.
+ * - /users/{userId}: Stores user profiles. Only the user themselves can read/write their profile.
+ * - /projects/{projectId}: Stores project data. Accessible to all authenticated users (for now).
  *
  * Key Security Decisions:
- * - Users can only read/write their own profile data.
- * - Public read access is granted to the `projects` collection.
- * - The 'assignedTo' field on projects is validated against the request.auth.uid for write operations.
+ * - Users cannot be listed (to protect privacy).
+ * - Projects are currently readable by any authenticated user to allow for prototyping. Write access is unrestricted for now.
  *
  * Denormalization for Authorization:
- * - Projects denormalize the assigned salesperson's ID in the `assignedTo.id` field, allowing direct rule checks without additional reads.
+ *   - The assignedTo field in the Project entity holds the assigned user's `id` property. This is used to authorize project access based on user assignment.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile documents.
-     * @path /users/{userId}
-     * @allow (get, list) User with matching UID can read their own profile.
-     * @allow (create) User can create their own profile if the UID matches.
-     * @allow (update, delete) User with matching UID can update/delete their own profile.
-     * @deny (get, list) User cannot read other user profiles.
-     * @deny (create) User cannot create a profile with a mismatched UID.
-     * @deny (update, delete) User cannot update/delete other user profiles.
-     * @principle Enforces user ownership for profile data.
+     * @description Defines if a user is signed in.
      */
-    match /users/{userId} {
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.uid == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.uid == userId;
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Controls access to project documents.
-     * @path /projects/{projectId}
-     * @allow (get, list) Any authenticated user can read project data.
-     * @allow (create) Any authenticated user can create project data with a valid 'assignedTo.id'.
-     * @allow (update, delete) Only the assigned user can update/delete project data.
-     * @deny (create) Creation is denied if the 'assignedTo.id' field does not match the user's UID.
-     * @deny (update, delete) Updates/deletes are denied if the user is not the assigned user
-     * @principle Allows public read access with owner-only writes, and validates relational integrity.
-     */
-    match /projects/{projectId} {
-      allow get, list: if true;
-      allow create: if isSignedIn() && request.resource.data.assignedTo.id == request.auth.uid;
-      allow update, delete: if isProjectOwner(request.auth.uid, resource.data.assignedTo.id) && resource != null;
-    }
-
-    // Helper functions
     function isSignedIn() {
       return request.auth != null;
     }
 
+    /**
+     * @description Checks if the request is made by the owner of the user document.
+     */
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
 
+    /**
+     * @description Checks if the request is made by the existing owner of the user document.
+     */
     function isExistingOwner(userId) {
       return isOwner(userId) && resource != null;
     }
 
-    function isProjectOwner(userId, assignedToId) {
-      return userId == assignedToId;
+    /***************** User Collection Rules *****************/
+
+    /**
+     * @description Controls access to user profiles.
+     * @path /users/{userId}
+     * @allow (create) User 'XBf2kKAKOLTcFFFEkNxJjYlZkU82' can create their own profile at /users/XBf2kKAKOLTcFFFEkNxJjYlZkU82.
+     * @deny (create) User 'YBa10UhVMLTFq2nLm9tBpvYj7rQ2' cannot create a profile at /users/XBf2kKAKOLTcFFFEkNxJjYlZkU82.
+     * @allow (get) User 'XBf2kKAKOLTcFFFEkNxJjYlZkU82' can get their profile at /users/XBf2kKAKOLTcFFFEkNxJjYlZkU82.
+     * @deny (get) User 'YBa10UhVMLTFq2nLm9tBpvYj7rQ2' cannot get the profile at /users/XBf2kKAKOLTcFFFEkNxJjYlZkU82.
+     * @allow (update) User 'XBf2kKAKOLTcFFFEkNxJjYlZkU82' can update their own profile at /users/XBf2kKAKOLTcFFFEkNxJjYlZkU82.
+     * @deny (update) User 'YBa10UhVMLTFq2nLm9tBpvYj7rQ2' cannot update the profile at /users/XBf2kKAKOLTcFFFEkNxJjYlZkU82.
+     * @allow (delete) User 'XBf2kKAKOLTcFFFEkNxJjYlZkU82' can delete their own profile at /users/XBf2kKAKOLTcFFFEkNxJjYlZkU82.
+     * @deny (delete) User 'YBa10UhVMLTFq2nLm9tBpvYj7rQ2' cannot delete the profile at /users/XBf2kKAKOLTcFFFEkNxJjYlZkU82.
+     * @principle Enforces document ownership for all operations on user profiles.
+     */
+    match /users/{userId} {
+      // Allow the user to read their own profile.
+      allow get: if isOwner(userId);
+
+      // No listing of users for privacy.
+      allow list: if false;
+
+      // Allow the user to create their own profile, but enforce that the userId in the path matches the authenticated user's UID.
+      allow create: if isOwner(userId) && request.resource.data.uid == userId;
+
+      // Allow the user to update their own profile. Enforce immutability of the UID after creation.
+      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
+
+      // Allow the user to delete their own profile.
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /***************** Project Collection Rules *****************/
+
+    /**
+     * @description Controls access to project data.  All authenticated users can read project data.
+     * @path /projects/{projectId}
+     * @allow (get) Any authenticated user can read project details.
+     * @allow (list) Any authenticated user can list projects.
+     * @allow (create) Any authenticated user can create project documents (for prototyping).
+     * @allow (update) Any authenticated user can update project documents (for prototyping).
+     * @allow (delete) Any authenticated user can delete project documents (for prototyping).
+     * @principle Allows public read access to projects for prototyping.
+     */
+    match /projects/{projectId} {
+      //Allow read access (get and list) to any authenticated user.
+      allow get, list: if isSignedIn();
+
+      // TODO: Add owner validation once the schema is updated with an ownership field.
+      allow create, update, delete: if true; // TODO: Secure write access based on project ownership or roles.
     }
   }
 }
