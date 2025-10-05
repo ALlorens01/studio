@@ -1,70 +1,84 @@
 /**
- * @file Firestore Security Rules
- * @description This ruleset enforces a role-based access control model where users can only manage their own profiles,
- * and projects are accessible based on the 'assignedTo.id' field.
+ * @fileoverview Firestore Security Rules for Ciclo Pro.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a role-based access control model, where 'manager' users have elevated privileges.
+ * All users can only create their own profiles, but only managers can update them.
+ * Projects can be read by anyone but only created and updated by managers.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles, accessible only to the user themselves.
- * - /projects/{projectId}: Stores project data, accessible based on the 'assignedTo.id' field.
+ * - /users/{userId}: Stores user profiles.
+ * - /projects/{projectId}: Stores project data.
  *
  * Key Security Decisions:
- * - Users can only read and write their own user document.
- * - Projects can be created, read, updated, and deleted by users who are assigned to the project (assignedTo.id matches request.auth.uid).
- * - Listing of all users is disallowed.
- *
- * Denormalization for Authorization:
- * - The `Project` entity contains a denormalized `assignedTo` object, including the `id` of the assigned user.  This avoids the need for complex queries to determine project access.
+ * - Users can only create their own user documents.
+ * - Only managers can update user documents.
+ * - Projects are readable by all, but write access is restricted to managers.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Enforces user-ownership for user profiles.  A user can only read and write their own profile data.
+     * @description Controls access to user profiles.
      * @path /users/{userId}
-     * @allow (create) - User 'abc' can create their profile if request.auth.uid == 'abc'.
-     * @allow (get, update, delete) - User 'abc' can read, update, or delete their profile if request.auth.uid == 'abc'.
-     * @deny (create, get, update, delete) - User 'def' cannot create, read, update, or delete user 'abc's profile.
-     * @principle Enforces document ownership for writes.
+     * @allow (create) - User with UID 'user123' creates their own profile at /users/user123.
+     * @deny (create) - User with UID 'user123' attempts to create a profile at /users/anotherUser.
+     * @allow (get) - Any authenticated user can read any user profile.
+     * @deny (update) - Non-manager user attempts to update a user profile.
+     * @principle Enforces user ownership for creation and manager-only updates.
      */
     match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
 
-      function isSignedIn() {
-        return request.auth != null;
+      function isManager() {
+        return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager';
       }
 
-      allow get: if isOwner(userId);
+      allow get: if isSignedIn();
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && isOwner(userId) && request.resource.data.uid == request.auth.uid;
-      allow delete: if isSignedIn() && isOwner(userId);
+
+      // Only allow a user to create their own profile.
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == userId;
+
+      // Only managers can update user profiles.  Additionally, enforce immutability of the uid field
+      allow update: if isManager() && resource.data.uid == request.resource.data.uid;
+
+      // No deletes allowed
+      allow delete: if false;
     }
 
     /**
-     * @description Controls access to project documents.  Allows project modifications only by the assigned user.
+     * @description Controls access to project documents.
      * @path /projects/{projectId}
-     * @allow (create) - User 'abc' can create a project if request.resource.data.assignedTo.id == 'abc'.
-     * @allow (get, update, delete) - User 'abc' can read, update, or delete a project if resource.data.assignedTo.id == 'abc'.
-     * @deny (create, get, update, delete) - User 'def' cannot create, read, update, or delete project 'xyz' if resource.data.assignedTo.id != 'def'.
-     * @principle Enforces role-based access control based on the assignedTo field.
+     * @allow (get) - Any user can read any project.
+     * @allow (list) - Any user can list projects.
+     * @allow (create) - Manager user creates a new project.
+     * @deny (update) - Non-manager user attempts to update a project.
+     * @principle Allows public reads but restricts writes to managers.
      */
     match /projects/{projectId} {
-      function isAssignedUser(assignedUserId) {
-        return request.auth.uid == assignedUserId;
-      }
-
-      function isSignedIn() {
+       function isSignedIn() {
         return request.auth != null;
       }
-      
-      allow get: if true;
-      allow list: if true;
-      allow create: if isSignedIn() && isAssignedUser(request.resource.data.assignedTo.id);
-      allow update: if isSignedIn() && isAssignedUser(resource.data.assignedTo.id);
-      allow delete: if isSignedIn() && isAssignedUser(resource.data.assignedTo.id);
+
+      function isManager() {
+        return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager';
+      }
+
+      // Anyone can read projects
+      allow get, list: if true;
+
+      // Only managers can create, update, or delete projects.
+      allow create: if isManager();
+      allow update: if isManager() && resource != null;
+      allow delete: if isManager() && resource != null;
     }
   }
 }
