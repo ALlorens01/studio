@@ -39,6 +39,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
+        // If user is not a manager, loading is done after projects are fetched.
         if (userProfile.role !== 'manager') {
             setIsLoading(false);
         }
@@ -62,7 +63,8 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             .filter(u => u.role === 'sales')
             .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
           setSalesTeam(sales);
-          setIsLoading(false); // Manager loading finishes after both queries
+          // Manager loading finishes after both projects and users are fetched.
+          setIsLoading(false); 
         },
         (error) => {
           const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
