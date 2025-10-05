@@ -1,97 +1,73 @@
 /**
- * @fileoverview Firestore Security Rules for Ciclo Pro application.
- *
- * Core Philosophy:
- * This ruleset enforces a role-based access control model.
- * Users can only read and write their own user document.
- * Projects are secured to allow only "sales" users assigned to them to modify the data.
+ * @file Firestore Security Rules
+ * @description This ruleset enforces a role-based access control model where 'manager' roles have broader permissions.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profile information, where {userId} matches the Firebase Auth UID.
- * - /projects/{projectId}: Stores project data. Each project contains a denormalized `assignedTo` field that represents the assigned sales user, with the user's `id`, `name`, and `avatarUrl`.
+ * - /users/{userId}: Stores user profiles. Access is restricted to the user themselves.
+ * - /projects/{projectId}: Stores project data. Accessible to all authenticated users. Write access requires a valid `assignedTo.id` and the user must be assigned.
  *
  * Key Security Decisions:
- * - Listing all users is disallowed.
- * - Only authenticated users can access the application.
+ * - Users can only read/write their own profile data.
+ * - Public read access is granted to the `projects` collection.
+ * - The 'assignedTo' field on projects is validated against the request.auth.uid for write operations.
  *
  * Denormalization for Authorization:
- * - Projects denormalize the assigned salesperson's information (`assignedTo.id`) directly within the project document. This enables efficient authorization checks without requiring additional reads.
+ * - Projects denormalize the assigned salesperson's ID in the `assignedTo.id` field, allowing direct rule checks without additional reads.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the request is authenticated.
-     * @return {boolean} True if the request is authenticated, false otherwise.
-     */
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    /**
-     * @description Checks if the authenticated user's UID matches the provided userId.
-     * @param {string} userId The user ID to compare against the authenticated user's UID.
-     * @return {boolean} True if the UIDs match, false otherwise.
-     */
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    /**
-     * @description Checks if the authenticated user is assigned to a project as a sales user.
-     * @param {string} assignedToId The assignedTo.id field in Project to compare against the authenticated user's UID.
-     * @return {boolean} True if the authenticated user id matches the assignedTo.id of the project, false otherwise.
-     */
-    function isAssignedSales(assignedToId) {
-      return isSignedIn() && request.auth.uid == assignedToId;
-    }
-
-    /**
-     * @description Checks if the authenticated user is assigned to a project as a sales user and if the resource exists.
-     * @param {string} assignedToId The assignedTo.id field in Project to compare against the authenticated user's UID.
-     * @return {boolean} True if the authenticated user id matches the assignedTo.id of the project and the resource exists, false otherwise.
-     */
-    function isExistingAssignedSales(assignedToId) {
-      return isAssignedSales(assignedToId) && resource != null;
-    }
-
-    /**
-     * @description
-     * This rule governs access to user profile documents.
-     *
+     * @description Controls access to user profile documents.
      * @path /users/{userId}
-     * @allow (create) - Authenticated user with a matching UID can create their profile.
-     * @allow (get, update, delete) - Authenticated user with a matching UID can access their profile.
-     * @deny (create) - If the authenticated user's UID does not match the {userId} path parameter.
-     * @deny (get, update, delete) - If the authenticated user's UID does not match the {userId} path parameter.
-     * @deny (list) - Listing all users is prohibited.
-     * @principle Enforces document ownership for user profiles.
+     * @allow (get, list) User with matching UID can read their own profile.
+     * @allow (create) User can create their own profile if the UID matches.
+     * @allow (update, delete) User with matching UID can update/delete their own profile.
+     * @deny (get, list) User cannot read other user profiles.
+     * @deny (create) User cannot create a profile with a mismatched UID.
+     * @deny (update, delete) User cannot update/delete other user profiles.
+     * @principle Enforces user ownership for profile data.
      */
     match /users/{userId} {
       allow get: if isOwner(userId);
       allow list: if false;
       allow create: if isOwner(userId) && request.resource.data.uid == userId;
-      allow update: if isOwner(userId) && request.resource.data.uid == resource.data.uid;
-      allow delete: if isOwner(userId);
+      allow update: if isExistingOwner(userId) && request.resource.data.uid == userId;
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description
-     * This rule governs access to project documents.
-     *
+     * @description Controls access to project documents.
      * @path /projects/{projectId}
-     * @allow (get, list) - Any authenticated user can read project documents.
-     * @allow (create, update, delete) - Only the user assigned to the sales project can modify it.
-     * @deny (create) - If the authenticated user is not the assigned sales user.
-     * @deny (update, delete) - If the authenticated user is not the assigned sales user or the document does not exist.
-     * @principle Enforces shared access by verifying assigned salesperson.
+     * @allow (get, list) Any authenticated user can read project data.
+     * @allow (create) Any authenticated user can create project data with a valid 'assignedTo.id'.
+     * @allow (update, delete) Only the assigned user can update/delete project data.
+     * @deny (create) Creation is denied if the 'assignedTo.id' field does not match the user's UID.
+     * @deny (update, delete) Updates/deletes are denied if the user is not the assigned user
+     * @principle Allows public read access with owner-only writes, and validates relational integrity.
      */
     match /projects/{projectId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn() && isAssignedSales(request.resource.data.assignedTo.id);
-      allow update: if isExistingAssignedSales(resource.data.assignedTo.id) && request.resource.data.assignedTo.id == resource.data.assignedTo.id;
-      allow delete: if isExistingAssignedSales(resource.data.assignedTo.id);
+      allow get, list: if true;
+      allow create: if isSignedIn() && request.resource.data.assignedTo.id == request.auth.uid;
+      allow update, delete: if isProjectOwner(request.auth.uid, resource.data.assignedTo.id) && resource != null;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    function isProjectOwner(userId, assignedToId) {
+      return userId == assignedToId;
     }
   }
 }

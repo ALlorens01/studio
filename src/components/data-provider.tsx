@@ -23,8 +23,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [salesTeam, setSalesTeam] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const isManager = userProfile.role === 'manager';
-
   useEffect(() => {
     if (!firestore || !userProfile) {
       setIsLoading(false);
@@ -41,10 +39,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
-        // If not a manager, we are done loading here.
-        if (!isManager) {
-          setIsLoading(false);
-        }
+        // Loading state is handled together after all potential subscriptions are set up
       },
       (error) => {
         const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
@@ -55,7 +50,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     unsubscribes.push(unsubscribeProjects);
 
     // Only managers subscribe to users
-    if (isManager) {
+    if (userProfile.role === 'manager') {
       const usersQuery = query(collection(firestore, 'users'));
       const unsubscribeUsers = onSnapshot(
         usersQuery,
@@ -74,19 +69,24 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         }
       );
       unsubscribes.push(unsubscribeUsers);
+    } else {
+        // If not a manager, we are done loading after projects are fetched.
+        setIsLoading(false);
     }
 
     // Cleanup function to unsubscribe from all listeners on component unmount
     return () => {
       unsubscribes.forEach(unsub => unsub());
     };
-  }, [firestore, userProfile, isManager]);
+  }, [firestore, userProfile]);
 
 
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
     // Highlighting logic will be handled within ProjectDashboard
   };
+  
+  const isManager = userProfile.role === 'manager';
 
   if (isLoading) {
     return (
