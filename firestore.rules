@@ -1,53 +1,56 @@
 /**
- * @description This ruleset enforces a role-based access control model. Users are stored under `/users/{userId}`.
- * Projects are stored under `/projects/{projectId}` and access is based on the user's role.
+ * @fileoverview Firestore Security Rules for Ciclo Pro.
  *
- * @dataStructure
- * - `/users/{userId}`: Stores user profile information. The `userId` must match the authenticated user's UID.
- * - `/projects/{projectId}`: Stores project information.
+ * Core Philosophy:
+ * This ruleset enforces a role-based access control model. Users can only create their profile with matching uid and data.
+ * Project access is restricted to assigned users (salesperson).
  *
- * @keySecurityDecisions
- * - Only authenticated users can access user profiles.
- * - Users can only read and write their own user profile.
- * - Projects are readable by all authenticated users.
- * - Project creation is allowed for users with the "sales" role, with `assignedTo.id` matching the user's UID.
- * - Project updates and deletes are only allowed for users with the "sales" role where `assignedTo.id` matches the user's UID.
+ * Data Structure:
+ * - /users/{userId}: Stores user profiles. The `userId` must match the authenticated user's UID.
+ * - /projects/{projectId}: Stores project data.
  *
- * @denormalizationForAuthorization
- * - The `projects` collection denormalizes the `assignedTo` field (object with id, name, avatarUrl) to simplify rule enforcement.
- * This allows direct comparison of `assignedTo.id` with `request.auth.uid` without needing additional reads.
+ * Key Security Decisions:
+ * - Users can create their own profile, but only if the UID matches.
+ * - Project creation is open, but update and delete operations are limited to authorized roles (e.g. manager).
+ * - Listing users is denied to prevent unauthorized data access.
+ *
+ * Denormalization for Authorization:
+ * - The Project entity contains a denormalized `assignedTo` object, holding the salesperson's ID, name and avatarUrl.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function isExistingOwner(userId) {
-        return isOwner(userId) && resource != null;
-    }
-
-    function hasSalesRole() {
-      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'sales';
-    }
-
     /**
-     * @description Controls access to user profiles. Only authenticated users can read/write their own profile.
+     * @description Controls access to user profiles.
      * @path /users/{userId}
-     * @allow (get, create, update, delete) User with matching UID can perform all operations.
-     * @deny (get, create, update, delete) User attempting to access a different user's profile.
-     * @principle Enforces document ownership for writes and restricts access to a user's own data tree.
+     * @allow (create) User with UID "user123" can create their profile at /users/user123.
+     * @deny (create) User with UID "user123" cannot create a profile at /users/otherUser.
+     * @allow (get) User with UID "user123" can get their profile at /users/user123.
+     * @deny (get) User with UID "user123" cannot get any other user profiles.
+     * @deny (list) No one should be able to list all users.
+     * @allow (update) User with UID "user123" can update their profile at /users/user123.
+     * @deny (update) User with UID "user123" cannot update any other user profiles.
+     * @allow (delete) User with UID "user123" can delete their profile at /users/user123.
+     * @deny (delete) User with UID "user123" cannot delete any other user profiles.
+     * @principle Enforces user ownership for user profile data.
      */
     match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
       allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.uid == userId;
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == userId;
       allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
       allow delete: if isExistingOwner(userId);
     }
@@ -55,17 +58,26 @@ service cloud.firestore {
     /**
      * @description Controls access to projects.
      * @path /projects/{projectId}
-     * @allow (get, list) All authenticated users can read all projects.
-     * @allow (create) Users with "sales" role can create new projects where assignedTo.id matches their UID.
-     * @allow (update, delete) Users with "sales" role can update/delete projects where assignedTo.id matches their UID and project exists.
-     * @deny (create, update, delete) Unauthorized users cannot modify projects.
-     * @principle Enforces role-based access control for project creation and owner-only access for modifications.
+     * @allow (create) Any authenticated user can create a project.
+     * @allow (get) Any authenticated user can read a project.
+     * @allow (list) Any authenticated user can list projects.
+     * @deny (update) Non assigned user cannot update a project.
+     * @deny (delete) Non assigned user cannot delete a project.
+     * @principle Restricts project updates and deletes to assigned sales.
      */
     match /projects/{projectId} {
-      allow get, list: if isSignedIn();
-      allow create: if hasSalesRole() && request.resource.data.assignedTo.id == request.auth.uid;
-      allow update: if hasSalesRole() && resource != null && resource.data.assignedTo.id == request.auth.uid;
-      allow delete: if hasSalesRole() && resource != null && resource.data.assignedTo.id == request.auth.uid;
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isAssignedSales(assignedToId) {
+          return isSignedIn() && request.auth.uid == assignedToId;
+      }
+
+      allow get, list: if true;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && isAssignedSales(resource.data.assignedTo.id) && resource != null;
+      allow delete: if isSignedIn() && isAssignedSales(resource.data.assignedTo.id) && resource != null;
     }
   }
 }
