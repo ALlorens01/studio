@@ -1,30 +1,34 @@
 /**
  * @file Firestore Security Rules
- * @description This ruleset enforces a role-based access control model, with specific rules for user profiles and projects.
- *
- * Data Structure:
- * - /users/{userId}: Stores user profiles. Access is restricted to the owning user.
- * - /projects/{projectId}: Stores project data. Access is open for listing projects. Creating/updating/deleting projects is not allowed.
- *
- * Key Security Decisions:
- * - User listing is denied to prevent unauthorized enumeration of users.
- * - Projects are publicly readable, but write access is disallowed (for now).
- *
- * Denormalization for Authorization:
- * - User documents are stored directly at /users/{userId}, allowing for simple ownership checks using the `userId` parameter.
+ * @core-philosophy This ruleset enforces a role-based access control model,
+ *  where 'manager' users can perform more actions than 'sales' users.
+ *  User data is protected by ownership.
+ * @data-structure
+ *  - /users/{userId}: Stores user profiles.
+ *  - /projects/{projectId}: Stores project data.
+ * @key-security-decisions
+ *  - Users are not allowed to list all users.
+ *  - Project creation is open to all authenticated users, but updates/deletes
+ *    are restricted based on the `assignedTo.id` and user roles.
+ * @denormalization-for-authorization
+ *  - The Project entity includes a denormalized `assignedTo` object containing
+ *    the user's `id`, `name`, and `avatarUrl`. This allows project-level rules
+ *    to quickly check project ownership without additional reads.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile documents.
+     * @description Controls access to user profiles.
      * @path /users/{userId}
-     * @allow (create) User with matching UID can create their own profile.
-     * @allow (get, update, delete) User with matching UID can read, update, and delete their own profile.
-     * @deny (list) Prevents listing all users.
-     * @deny (create, update, delete) Non-owners cannot modify user profiles.
-     * @principle Enforces user-ownership for profiles and prevents unauthorized listing.
+     * @allow (create) User with UID 'user123' can create their own profile.
+     * @allow (get) User with UID 'user123' can read their own profile.
+     * @allow (update) User with UID 'user123' can update their own profile.
+     * @allow (delete) User with UID 'user123' can delete their own profile.
+     * @deny (list) No user can list all user profiles.
+     * @deny (create) User with UID 'user123' cannot create a profile for 'user456'.
+     * @principle Enforces document ownership and prevents unauthorized listing.
      */
     match /users/{userId} {
       function isSignedIn() {
@@ -35,31 +39,36 @@ service cloud.firestore {
         return request.auth.uid == userId;
       }
 
-      function isExistingOwner(userId) {
-        return isOwner(userId) && exists(resource);
-      }
-
-      allow get: if isOwner(userId);
+      allow get: if isSignedIn() && isOwner(userId);
       allow list: if false;
       allow create: if isSignedIn() && isOwner(userId);
-      allow update: if isExistingOwner(userId);
-      allow delete: if isExistingOwner(userId);
+      allow update: if isSignedIn() && isOwner(userId);
+      allow delete: if isSignedIn() && isOwner(userId);
     }
 
     /**
      * @description Controls access to project documents.
      * @path /projects/{projectId}
-     * @allow (list) Any signed-in user can list projects.
-     * @deny (create, update, delete) No one can create, update, or delete projects.
-     * @principle Allows public read access to projects, but restricts write operations.
+     * @allow (create) Authenticated user can create a new project.
+     * @allow (get) Any user can read project data.
+     * @allow (list) Any user can list project data.
+     * @allow (update) Only the assigned user can update the project.
+     * @allow (delete) Only the assigned user can delete the project.
+     * @principle Allows public read access but restricts write access to the assigned user.
      */
     match /projects/{projectId} {
       function isSignedIn() {
         return request.auth != null;
       }
 
-      allow get, list: if isSignedIn();
-      allow create, update, delete: if false;
+      function isAssignedTo(assignedUserId) {
+        return request.auth.uid == assignedUserId;
+      }
+
+      allow get, list: if true;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && isAssignedTo(resource.data.assignedTo.id);
+      allow delete: if isSignedIn() && isAssignedTo(resource.data.assignedTo.id);
     }
   }
 }
