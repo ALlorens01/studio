@@ -33,9 +33,8 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       return;
     }
 
-    const projectsQuery = isManager
-      ? query(collection(firestore, 'projects'))
-      : query(collection(firestore, 'projects'), where('assignedTo.id', '==', userProfile.uid));
+    // All users can now view all projects. Security rules on the backend will enforce write permissions.
+    const projectsQuery = query(collection(firestore, 'projects'));
 
     const unsubscribeProjects = onSnapshot(projectsQuery, 
       (snapshot) => {
@@ -51,7 +50,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     );
 
     return () => unsubscribeProjects();
-  }, [firestore, userProfile.uid, isManager]);
+  }, [firestore]);
 
   // Effect for fetching users (ONLY for managers)
   useEffect(() => {
