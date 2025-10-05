@@ -23,7 +23,7 @@ import { isThisMonth, parseISO, format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert, PlusCircle } from 'lucide-react';
+import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert, PlusCircle, UserCog, X } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFirestore } from '@/firebase';
 import { collection, query, getDocs, onSnapshot, Query, where, doc, setDoc, writeBatch } from 'firebase/firestore';
@@ -50,6 +50,7 @@ import { FirestorePermissionError } from '@/firebase/errors';
 import { errorEmitter } from '@/firebase/error-emitter';
 import AddSalespersonDialog from './add-salesperson-dialog';
 import ReassignProjectsDialog from './reassign-projects-dialog';
+import DataProvider from './data-provider';
 
 
 type ReportingViewProps = {
@@ -67,6 +68,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   const [isAddSalespersonDialogOpen, setAddSalespersonDialogOpen] = useState(false);
   const [isReassignDialogOpen, setReassignDialogOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
+  const [impersonatedUser, setImpersonatedUser] = useState<UserProfile | null>(null);
 
   
   const { toast } = useToast();
@@ -129,7 +131,6 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
           setReassignDialogOpen(true);
       } else {
           // Trigger the simple alert dialog for users with no projects
-          // This requires a manual way to open the AlertDialog, let's use a hidden trigger
           document.getElementById(`delete-trigger-${user.id}`)?.click();
       }
   };
@@ -181,7 +182,6 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     setUserToDelete(null);
   };
 
-
   const handleAddSalesperson = (salesperson: Omit<UserProfile, 'uid' | 'role'> & {uid: string}) => {
     if (!firestore) return;
     const userDocRef = doc(firestore, 'users', salesperson.uid);
@@ -198,6 +198,39 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     setAddSalespersonDialogOpen(false);
   };
 
+  const handleImpersonate = (user: User) => {
+    const fullProfile = salesReport.find(r => r.user.id === user.id);
+    if(fullProfile) {
+        const profileToImpersonate: UserProfile = {
+            uid: fullProfile.user.id,
+            displayName: fullProfile.user.name,
+            photoURL: fullProfile.user.avatarUrl,
+            role: 'sales',
+            // We might not have email, so we create a placeholder
+            email: `${fullProfile.user.name.split(' ').join('.').toLowerCase()}@example.com`
+        }
+        setImpersonatedUser(profileToImpersonate);
+    }
+  };
+
+  if (impersonatedUser) {
+    return (
+      <div className="relative">
+        <div className="absolute top-0 left-0 right-0 z-50 p-2 bg-yellow-400 text-black text-center text-sm flex items-center justify-center gap-4">
+          <UserCog className="h-5 w-5" />
+          <span>
+            Viendo como <span className="font-semibold">{impersonatedUser.displayName}</span>
+          </span>
+          <Button variant="outline" size="sm" className="h-auto px-2 py-1 text-xs" onClick={() => setImpersonatedUser(null)}>
+            <X className="h-3 w-3 mr-1" /> Volver a mi vista de Gerente
+          </Button>
+        </div>
+        <div className="pt-12">
+            <DataProvider userProfile={impersonatedUser} />
+        </div>
+      </div>
+    );
+  }
 
   if (areProjectsLoading) {
     return (
@@ -332,6 +365,21 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
                         <Badge variant={projectCount > 0 ? "secondary" : "outline"}>{projectCount}</Badge>
                     </TableCell>
                     <TableCell className="text-right">
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  onClick={() => handleImpersonate(user)}
+                                >
+                                    <UserCog className="h-4 w-4 text-blue-600" />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                <p>Ver como este usuario</p>
+                            </TooltipContent>
+                        </Tooltip>
+
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <span>
@@ -481,3 +529,5 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     </TooltipProvider>
   );
 }
+
+    
