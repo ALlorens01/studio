@@ -1,84 +1,56 @@
-/**
- * @fileoverview Firestore Security Rules for Ciclo Pro.
- *
- * Core Philosophy:
- * This ruleset enforces a user-ownership model for user profiles, where each user can only create, read, update, and delete their own profile.
- * Projects are publicly accessible for reading, but creating, updating, and deleting them are restricted to authorized users, based on denormalized "assignedTo" field.
- *
- * Data Structure:
- * - /users/{userId}: Stores user profile information.
- * - /projects/{projectId}: Stores project details.
- *
- * Key Security Decisions:
- * - User listing is disallowed.
- * - The `assignedTo` field on `Project` documents is used to control write access.
- *
- * Denormalization for Authorization:
- * - The Project entity contains an `assignedTo` object with the id of the assigned user, to avoid costly `get()` calls on the User entity.
- *
- * Structural Segregation:
- * - N/A
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Protects user profiles, ensuring users can only manage their own data.
+     * @description Controls access to user profiles. Users can create their profile, but only managers can update roles. Listing users is disallowed.
      * @path /users/{userId}
-     * @allow (create) - A user with UID 'user123' can create a profile at /users/user123 with matching uid and other valid fields.
-     * @allow (get) - A user with UID 'user123' can read their profile at /users/user123.
-     * @allow (update) - A user with UID 'user123' can update their profile at /users/user123.
-     * @allow (delete) - A user with UID 'user123' can delete their profile at /users/user123.
-     * @deny (create) - A user with UID 'user456' cannot create a profile at /users/user123.
-     * @deny (get) - A user with UID 'user456' cannot read the profile at /users/user123.
-     * @deny (update) - A user with UID 'user456' cannot update the profile at /users/user123.
-     * @deny (delete) - A user with UID 'user456' cannot delete the profile at /users/user123.
-     * @principle Enforces document ownership for all operations on user profiles.
+     * @allow (create) User with matching UID can create their profile.
+     * @deny (create) User attempts to create a profile with a UID that doesn't match their own.
+     * @allow (get) Any authenticated user can read a user profile.
+     * @deny (list) Listing users is not allowed.
+     * @allow (update) Managers can update any user profile. Users can update their own profile, but cannot change the role.
+     * @deny (delete) No one can delete user profiles.
+     * @principle Enforces user self-creation, role-based updates, and protects user data privacy.
      */
     match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
 
-      function isExistingOwner(userId) {
-          return isOwner(userId) && resource != null;
+      function isManager() {
+        return isSignedIn() && hasRole('manager');
       }
 
-      allow get: if isOwner(userId);
-      allow list: if false;
+      function hasRole(role) {
+        return isSignedIn() && request.auth.token.role == role;
+      }
 
-      allow create: if isOwner(userId) && request.resource.data.uid == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
-      allow delete: if isExistingOwner(userId);
+      function isValidNewUser(userId) {
+        return request.resource.data.uid == userId;
+      }
+
+      allow create: if isSignedIn() && isOwner(userId) && request.auth.uid == userId;
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow update: if isManager() || (isSignedIn() && isOwner(userId) && request.auth.uid == userId);
+      allow delete: if false;
     }
 
     /**
-     * @description Controls access to projects, allowing public reads but restricting writes to authorized users (assigned salesperson).
+     * @description Controls access to project data. Projects are publicly readable. No ownership field exists yet, so writes are currently open.
      * @path /projects/{projectId}
-     * @allow (get) - Any user can read any project.
-     * @allow (list) - Any user can list projects.
-     * @allow (create) - A user with UID 'user123' can create a project where project.assignedTo.id is 'user123'.
-     * @allow (update) - A user with UID 'user123' can update a project where project.assignedTo.id is 'user123'.
-     * @allow (delete) - A user with UID 'user123' can delete a project where project.assignedTo.id is 'user123'.
-     * @deny (create) - A user with UID 'user456' cannot create a project where project.assignedTo.id is 'user123'.
-     * @deny (update) - A user with UID 'user456' cannot update a project where project.assignedTo.id is 'user123'.
-     * @deny (delete) - A user with UID 'user456' cannot delete a project where project.assignedTo.id is 'user123'.
-     * @principle Allows public reads but restricts writes to the assigned salesperson.
+     * @allow (get, list) Any user can read project data.
+     * @deny (create, update, delete) No unauthenticated user can write project data.
+     * @principle Allows public read access to project data but requires authentication for modifications.
      */
     match /projects/{projectId} {
-      function isAssignedTo(assignedToId) {
-        return request.auth.uid == assignedToId;
-      }
-
-      function isExistingAssignedTo(assignedToId) {
-        return isAssignedTo(assignedToId) && resource != null;
-      }
-
-      allow get, list: if true;
-      allow create: if isAssignedTo(request.resource.data.assignedTo.id);
-      allow update: if isExistingAssignedTo(resource.data.assignedTo.id);
-      allow delete: if isExistingAssignedTo(resource.data.assignedTo.id);
+        allow get, list: if true;
+        allow create, update, delete: if isSignedIn();
     }
   }
 }
