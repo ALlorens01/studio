@@ -9,8 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2 } from 'lucide-react';
 import { useFirestore } from '@/firebase';
 import { collection, query, onSnapshot, Unsubscribe } from 'firebase/firestore';
-import { FirestorePermissionError } from '@/firebase/errors';
 import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 interface DataProviderProps {
     userProfile: UserProfile;
@@ -29,28 +29,29 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     setIsLoading(true);
     const unsubscribes: Unsubscribe[] = [];
 
-    // 1. Subscribe to projects for all users.
+    // 1. Subscribe to projects collection for all users.
     const projectsQuery = query(collection(firestore, 'projects'));
     const unsubscribeProjects = onSnapshot(
       projectsQuery,
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
-        // If user is not a manager, we can stop loading after projects are fetched.
         if (userProfile.role !== 'manager') {
-            setIsLoading(false);
+          setIsLoading(false);
         }
       },
       (error) => {
         const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
         errorEmitter.emit('permission-error', permissionError);
         console.error("Error fetching projects:", error);
-        setIsLoading(false);
+        if (userProfile.role !== 'manager') {
+          setIsLoading(false);
+        }
       }
     );
     unsubscribes.push(unsubscribeProjects);
 
-    // 2. Only if the user is a manager, subscribe to the users collection.
+    // 2. If user is a manager, subscribe to users collection.
     if (userProfile.role === 'manager') {
       const usersQuery = query(collection(firestore, 'users'));
       const unsubscribeUsers = onSnapshot(
@@ -61,8 +62,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             .filter(u => u.role === 'sales')
             .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
           setSalesTeam(sales);
-          // For managers, loading is complete only after both projects AND users are fetched.
-          setIsLoading(false); 
+          setIsLoading(false); // For managers, loading is complete after both projects AND users are fetched.
         },
         (error) => {
           const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
