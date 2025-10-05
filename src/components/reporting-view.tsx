@@ -23,10 +23,10 @@ import { isThisMonth, parseISO, format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert, PlusCircle, UserCog, X } from 'lucide-react';
+import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert, PlusCircle, UserCog, X, Zap } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFirestore } from '@/firebase';
-import { collection, query, getDocs, onSnapshot, Query, where, doc, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, query, getDocs, onSnapshot, Query, where, doc, setDoc, writeBatch, getDoc } from 'firebase/firestore';
 import {
   Tooltip,
   TooltipContent,
@@ -51,6 +51,7 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import AddSalespersonDialog from './add-salesperson-dialog';
 import ReassignProjectsDialog from './reassign-projects-dialog';
 import DataProvider from './data-provider';
+import { Input } from './ui/input';
 
 
 type ReportingViewProps = {
@@ -69,6 +70,9 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   const [isReassignDialogOpen, setReassignDialogOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<User | null>(null);
   const [impersonatedUser, setImpersonatedUser] = useState<UserProfile | null>(null);
+  const [resetConfirmationText, setResetConfirmationText] = useState('');
+  const [isResetting, setIsResetting] = useState(false);
+
 
   
   const { toast } = useToast();
@@ -212,6 +216,43 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
         setImpersonatedUser(profileToImpersonate);
     }
   };
+  
+    const handleResetApp = async () => {
+    if (!firestore) return;
+    setIsResetting(true);
+
+    try {
+      const batch = writeBatch(firestore);
+
+      // Delete all projects
+      const projectsSnapshot = await getDocs(collection(firestore, 'projects'));
+      projectsSnapshot.forEach(doc => batch.delete(doc.ref));
+
+      // Delete all salespeople (users with role 'sales')
+      const q = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+      const usersSnapshot = await getDocs(q);
+      usersSnapshot.forEach(doc => batch.delete(doc.ref));
+
+      await batch.commit();
+      
+      toast({
+        title: 'Aplicación Reiniciada',
+        description: 'Todos los proyectos y vendedores han sido eliminados.',
+      });
+    } catch (e) {
+      console.error('Error resetting app:', e);
+      toast({
+        variant: 'destructive',
+        title: 'Error al Reiniciar',
+        description: 'No se pudo completar el reinicio. Por favor, inténtelo de nuevo.',
+      });
+    } finally {
+      setIsResetting(false);
+      setResetConfirmationText('');
+      // The parent DataProvider will update the state automatically via snapshots
+    }
+  };
+
 
   if (impersonatedUser) {
     return (
@@ -520,6 +561,57 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
           )}
         </CardContent>
       </Card>
+
+       <Card className="border-destructive/50">
+        <CardHeader>
+          <CardTitle className="font-headline text-2xl flex items-center gap-3 text-destructive"><Zap />Ajustes Avanzados</CardTitle>
+          <CardDescription>
+            Acciones que afectan permanentemente los datos de la aplicación. Proceda con precaución.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between p-4 bg-destructive/10 rounded-lg">
+            <div>
+              <h3 className="font-semibold text-destructive-foreground">Reiniciar Datos de la Aplicación</h3>
+              <p className="text-sm text-destructive-foreground/80">
+                Esto eliminará permanentemente todos los proyectos y perfiles de vendedores (excepto el suyo).
+              </p>
+            </div>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive">Reiniciar Aplicación</Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>¿Está absolutamente seguro?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Esta acción es irreversible. Se eliminarán todos los proyectos y todos los perfiles de vendedores. Su cuenta de gerente no será eliminada. Para confirmar, escriba <span className="font-bold text-destructive">RESET</span> a continuación.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <Input
+                  type="text"
+                  placeholder="RESET"
+                  value={resetConfirmationText}
+                  onChange={(e) => setResetConfirmationText(e.target.value)}
+                  className="mt-2"
+                />
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleResetApp}
+                    disabled={resetConfirmationText !== 'RESET' || isResetting}
+                    className="bg-destructive hover:bg-destructive/90"
+                  >
+                    {isResetting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Entiendo, reiniciar la aplicación
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        </CardContent>
+      </Card>
+
     </div>
     <AddSalespersonDialog
         open={isAddSalespersonDialogOpen}
@@ -539,3 +631,4 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     </TooltipProvider>
   );
 }
+
