@@ -1,19 +1,17 @@
 /**
- * @fileoverview Firestore Security Rules for Ciclo Pro application.
- *
- * Core Philosophy:
- * This ruleset enforces a role-based access control model.
- * Users can only read and write their own user documents. Listing all users is disallowed.
- * Projects can be read by anyone but only managers and the assigned salesperson can modify them.
+ * @file Firestore Security Rules
+ * @description This ruleset enforces a role-based access control model, with specific rules for user profiles and projects.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles. The `userId` must match the Firebase Auth UID.
- * - /projects/{projectId}: Stores project data.
+ * - /users/{userId}: Stores user profiles. Access is restricted to the owning user.
+ * - /projects/{projectId}: Stores project data. Access is open for listing projects. Creating/updating/deleting projects is not allowed.
  *
  * Key Security Decisions:
- * - User listing is disallowed to prevent unauthorized access to user data.
- * - Projects are publicly readable to all users, even unauthenticated ones, but write access is restricted based on role.
- * - No data shape validation is performed in this prototyping phase, except for checks critical for authorization.
+ * - User listing is denied to prevent unauthorized enumeration of users.
+ * - Projects are publicly readable, but write access is disallowed (for now).
+ *
+ * Denormalization for Authorization:
+ * - User documents are stored directly at /users/{userId}, allowing for simple ownership checks using the `userId` parameter.
  */
 rules_version = '2';
 service cloud.firestore {
@@ -22,11 +20,11 @@ service cloud.firestore {
     /**
      * @description Controls access to user profile documents.
      * @path /users/{userId}
-     * @allow (create) User with matching UID can create their own document.
-     * @allow (get, update, delete) User can only access their own document.
-     * @deny (list) Listing all users is not allowed.
-     * @deny (create) User cannot create a document with a mismatched UID.
-     * @principle Enforces user-ownership and prevents unauthorized data access.
+     * @allow (create) User with matching UID can create their own profile.
+     * @allow (get, update, delete) User with matching UID can read, update, and delete their own profile.
+     * @deny (list) Prevents listing all users.
+     * @deny (create, update, delete) Non-owners cannot modify user profiles.
+     * @principle Enforces user-ownership for profiles and prevents unauthorized listing.
      */
     match /users/{userId} {
       function isSignedIn() {
@@ -40,6 +38,7 @@ service cloud.firestore {
       function isExistingOwner(userId) {
         return isOwner(userId) && exists(resource);
       }
+
       allow get: if isOwner(userId);
       allow list: if false;
       allow create: if isSignedIn() && isOwner(userId);
@@ -50,38 +49,17 @@ service cloud.firestore {
     /**
      * @description Controls access to project documents.
      * @path /projects/{projectId}
-     * @allow (get, list) Anyone can read project data.
-     * @allow (create) Only managers can create projects.
-     * @allow (update, delete) Only managers and assigned salespeople can update or delete projects.
-     * @deny (create, update, delete) Non-managers and non-assigned salespeople cannot write.
-     * @principle Publicly readable projects with role-based write access.
+     * @allow (list) Any signed-in user can list projects.
+     * @deny (create, update, delete) No one can create, update, or delete projects.
+     * @principle Allows public read access to projects, but restricts write operations.
      */
     match /projects/{projectId} {
-        function isSignedIn() {
-            return request.auth != null;
-        }
+      function isSignedIn() {
+        return request.auth != null;
+      }
 
-        function isManager() {
-            return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager';
-        }
-
-        function isAssignedSalesperson(assignedToId) {
-            return isSignedIn() && request.auth.uid == assignedToId;
-        }
-
-        function isExistingProject() {
-            return exists(resource);
-        }
-        
-        // Allow anyone to read projects
-        allow get, list: if true;
-
-        // Only managers can create projects
-        allow create: if isManager();
-
-        // Only managers and the assigned salesperson can update/delete projects
-        allow update: if isExistingProject() && (isManager() || (isSignedIn() && resource.data.assignedTo == request.auth.uid));
-        allow delete: if isExistingProject() && isManager();
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if false;
     }
   }
 }
