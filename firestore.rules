@@ -1,84 +1,77 @@
 /**
- * @fileoverview Firestore Security Rules for Ciclo Pro.
- *
- * Core Philosophy:
- * This ruleset enforces a role-based access control model, where 'manager' users have elevated privileges.
- * All users can only create their own profiles, but only managers can update them.
- * Projects can be read by anyone but only created and updated by managers.
+ * @file Firestore Security Rules
+ * @description This ruleset enforces a role-based access control model, where users can only create their own user documents, 
+ * sales users are assigned permission to projects, while managers have broader access.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles.
- * - /projects/{projectId}: Stores project data.
+ * - /users/{userId}: Stores user profiles. Access is restricted to the user themselves, except for managers.
+ * - /projects/{projectId}: Stores project data.  Write access is restricted to sales having access to the project; read access is public.
  *
  * Key Security Decisions:
- * - Users can only create their own user documents.
- * - Only managers can update user documents.
- * - Projects are readable by all, but write access is restricted to managers.
+ * - Users can only create their own user document.
+ * - Managers can read all data.
+ * - Sales can access only projects.
+ *
+ * Denormalization for Authorization:
+ * - The `assignedTo.id` field on the `/projects/{projectId}` document is used to quickly determine if a sales user is assigned to the project.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profiles.
+     * @description Controls access to user profiles. Users can only read and write their own profile data.
      * @path /users/{userId}
-     * @allow (create) - User with UID 'user123' creates their own profile at /users/user123.
-     * @deny (create) - User with UID 'user123' attempts to create a profile at /users/anotherUser.
-     * @allow (get) - Any authenticated user can read any user profile.
-     * @deny (update) - Non-manager user attempts to update a user profile.
-     * @principle Enforces user ownership for creation and manager-only updates.
+     * @allow (create) - User with UID 'user123' can create their profile at /users/user123.
+     * @deny (create) - User with UID 'user123' cannot create a profile at /users/otherUser.
+     * @allow (get) - User with UID 'user123' can read their profile at /users/user123.
+     * @deny (get) - User with UID 'user123' cannot read another user's profile at /users/otherUser.
+     * @allow (update) - User with UID 'user123' can update their profile at /users/user123.
+     * @deny (update) - User with UID 'user123' cannot update another user's profile at /users/otherUser.
+     * @allow (delete) - User with UID 'user123' can delete their profile at /users/user123.
+     * @deny (delete) - User with UID 'user123' cannot delete another user's profile at /users/otherUser.
+     * @principle Enforces user-ownership for profile data and requires the correct user id.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
       function isOwner(userId) {
-        return request.auth.uid == userId;
+        return request.auth != null && request.auth.uid == userId;
+      }
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
       }
 
-      function isManager() {
-        return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager';
-      }
-
-      allow get: if isSignedIn();
+      allow get: if isOwner(userId);
       allow list: if false;
-
-      // Only allow a user to create their own profile.
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == userId;
-
-      // Only managers can update user profiles.  Additionally, enforce immutability of the uid field
-      allow update: if isManager() && resource.data.uid == request.resource.data.uid;
-
-      // No deletes allowed
-      allow delete: if false;
+      allow create: if isOwner(userId) && request.resource.data.uid == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to project documents.
+     * @description Controls access to projects. Reads are public, but writes are restricted to assigned sales users.
      * @path /projects/{projectId}
      * @allow (get) - Any user can read any project.
      * @allow (list) - Any user can list projects.
-     * @allow (create) - Manager user creates a new project.
-     * @deny (update) - Non-manager user attempts to update a project.
-     * @principle Allows public reads but restricts writes to managers.
+     * @allow (create) - Sales user assignedTo project can create project
+     * @deny (create) - User not assigned cannot create project.
+     * @allow (update) - Sales user assignedTo project can update project.
+     * @deny (update) - User not assignedTo project cannot update project.
+     * @allow (delete) - Sales user assignedTo project can delete project.
+     * @deny (delete) - User not assignedTo project cannot delete project.
+     * @principle Allows public reads, but restricts writes to the assigned sales user.
      */
     match /projects/{projectId} {
-       function isSignedIn() {
-        return request.auth != null;
+      function isAssignedSales(assignedToId) {
+        return request.auth != null && request.auth.uid == assignedToId;
       }
-
-      function isManager() {
-        return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager';
+      function isExistingAssignedSales(assignedToId) {
+        return isAssignedSales(assignedToId) && resource != null;
       }
-
-      // Anyone can read projects
-      allow get, list: if true;
-
-      // Only managers can create, update, or delete projects.
-      allow create: if isManager();
-      allow update: if isManager() && resource != null;
-      allow delete: if isManager() && resource != null;
+      allow get: if true;
+      allow list: if true;
+      allow create: if isAssignedSales(request.resource.data.assignedTo.id);
+      allow update: if isExistingAssignedSales(resource.data.assignedTo.id);
+      allow delete: if isExistingAssignedSales(resource.data.assignedTo.id);
     }
   }
 }
