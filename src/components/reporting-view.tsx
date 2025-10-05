@@ -339,95 +339,105 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
             </Button>
         </CardHeader>
         <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Vendedor</TableHead>
-                  <TableHead>Proyectos Asignados</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {salesReport.map(({ user, projectCount }) => (
-                  <TableRow key={user.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <Avatar className="h-9 w-9">
-                          <AvatarImage src={user.avatarUrl} alt={user.name} />
-                          <AvatarFallback>{user.name?.charAt(0)}</AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <div className="font-medium">{user.name}</div>
+            {salesReport.length > 0 ? (
+                <Table>
+                <TableHeader>
+                    <TableRow>
+                    <TableHead>Vendedor</TableHead>
+                    <TableHead>Proyectos Asignados</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {salesReport.map(({ user, projectCount }) => (
+                    <TableRow key={user.id}>
+                        <TableCell>
+                        <div className="flex items-center gap-3">
+                            <Avatar className="h-9 w-9">
+                            <AvatarImage src={user.avatarUrl} alt={user.name} />
+                            <AvatarFallback>{user.name?.charAt(0)}</AvatarFallback>
+                            </Avatar>
+                            <div>
+                            <div className="font-medium">{user.name}</div>
+                            </div>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                        <Badge variant={projectCount > 0 ? "secondary" : "outline"}>{projectCount}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  onClick={() => handleImpersonate(user)}
-                                >
-                                    <UserCog className="h-4 w-4 text-blue-600" />
-                                </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                <p>Ver como este usuario</p>
-                            </TooltipContent>
-                        </Tooltip>
-
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <span>
+                        </TableCell>
+                        <TableCell>
+                            <Badge variant={projectCount > 0 ? "secondary" : "outline"}>{projectCount}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                            <Tooltip>
+                                <TooltipTrigger asChild>
                                     <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      onClick={() => handleDeleteUserClick(user, projectCount)}
-                                      disabled={projectCount > 0 && !isReassignDialogOpen}
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => handleImpersonate(user)}
                                     >
-                                        <Trash2 className="h-4 w-4 text-red-600" />
+                                        <UserCog className="h-4 w-4 text-blue-600" />
                                     </Button>
-                                </span>
-                            </TooltipTrigger>
-                            {projectCount > 0 && (
+                                </TooltipTrigger>
                                 <TooltipContent>
-                                    <p className="flex items-center gap-2"><ShieldAlert className="h-4 w-4" /> Reasigne los {projectCount} proyectos para poder eliminar.</p>
+                                    <p>Ver como este usuario</p>
                                 </TooltipContent>
+                            </Tooltip>
+
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <span>
+                                        <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => handleDeleteUserClick(user, projectCount)}
+                                        disabled={projectCount > 0 && !isReassignDialogOpen}
+                                        >
+                                            <Trash2 className="h-4 w-4 text-red-600" />
+                                        </Button>
+                                    </span>
+                                </TooltipTrigger>
+                                {projectCount > 0 && (
+                                    <TooltipContent>
+                                        <p className="flex items-center gap-2"><ShieldAlert className="h-4 w-4" /> Reasigne los {projectCount} proyectos para poder eliminar.</p>
+                                    </TooltipContent>
+                                )}
+                            </Tooltip>
+                            {projectCount === 0 && (
+                                <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                        <button id={`delete-trigger-${user.id}`} className="hidden" />
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                        <AlertDialogTitle>¿Está seguro?</AlertDialogTitle>
+                                        <AlertDialogDescription>
+                                            Esta acción no se puede deshacer. Esto eliminará permanentemente al vendedor <span className="font-semibold">{user.name}</span> de la base de datos.
+                                        </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                        <AlertDialogAction
+                                            onClick={() => handleSimpleDeleteUser(user.id)}
+                                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                        >
+                                            Sí, eliminar vendedor
+                                        </AlertDialogAction>
+                                        </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                </AlertDialog>
                             )}
-                        </Tooltip>
-                        {projectCount === 0 && (
-                            <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                    <button id={`delete-trigger-${user.id}`} className="hidden" />
-                                </AlertDialogTrigger>
-                                <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                    <AlertDialogTitle>¿Está seguro?</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                        Esta acción no se puede deshacer. Esto eliminará permanentemente al vendedor <span className="font-semibold">{user.name}</span> de la base de datos.
-                                    </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                                    <AlertDialogAction
-                                        onClick={() => handleSimpleDeleteUser(user.id)}
-                                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                    >
-                                        Sí, eliminar vendedor
-                                    </AlertDialogAction>
-                                    </AlertDialogFooter>
-                                </AlertDialogContent>
-                            </AlertDialog>
-                        )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                        </TableCell>
+                    </TableRow>
+                    ))}
+                </TableBody>
+                </Table>
+            ) : (
+                <div className="text-center text-muted-foreground py-10 border-2 border-dashed rounded-lg">
+                    <p className="mb-2">Aún no hay vendedores en su equipo.</p>
+                    <Button onClick={() => setAddSalespersonDialogOpen(true)}>
+                        <PlusCircle className="mr-2 h-4 w-4" />
+                        Añadir su Primer Vendedor
+                    </Button>
+                </div>
+            )}
         </CardContent>
       </Card>
 
@@ -529,5 +539,3 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     </TooltipProvider>
   );
 }
-
-    
