@@ -4,11 +4,11 @@
 import { useState, useEffect } from 'react';
 import type { UserProfile, Project, User } from '@/lib/types';
 import ProjectDashboard from '@/components/project-dashboard';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ReportingView from '@/components/reporting-view';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2 } from 'lucide-react';
 import { useFirestore } from '@/firebase';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, onSnapshot } from 'firebase/firestore';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { errorEmitter } from '@/firebase/error-emitter';
 
@@ -26,7 +26,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const isManager = userProfile.role === 'manager';
 
   useEffect(() => {
-    if (!firestore || !userProfile) {
+    if (!firestore) {
       setIsLoading(false);
       return;
     }
@@ -34,13 +34,16 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     setIsLoading(true);
     const cleanupFunctions: (() => void)[] = [];
 
-    // All users can view all projects, as per security rules.
+    // All authenticated users can view all projects according to the latest security rules.
     const projectsQuery = query(collection(firestore, 'projects'));
     const unsubscribeProjects = onSnapshot(projectsQuery, 
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
-        if (!isManager) setIsLoading(false);
+        // If user is not a manager, we are done loading after fetching projects.
+        if (!isManager) {
+          setIsLoading(false);
+        }
       },
       (error) => {
         const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
@@ -50,16 +53,18 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     );
     cleanupFunctions.push(unsubscribeProjects);
 
-    // Effect for fetching users (ONLY for managers)
+    // Fetch all users ONLY if the current user is a manager.
     if (isManager) {
         const usersQuery = query(collection(firestore, 'users'));
         const unsubscribeUsers = onSnapshot(usersQuery,
           (snapshot) => {
             const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+            // Filter for sales team members
             const sales = usersData
                 .filter(u => u.role === 'sales')
                 .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
             setSalesTeam(sales);
+            // For managers, loading is complete after fetching both projects and users.
             setIsLoading(false);
           },
           (error) => {
@@ -70,18 +75,20 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         );
         cleanupFunctions.push(unsubscribeUsers);
     } else {
+        // If not a manager, ensure salesTeam is empty and stop loading.
         setSalesTeam([]);
     }
 
+    // Cleanup listeners on component unmount
     return () => {
         cleanupFunctions.forEach(cleanup => cleanup());
     };
-  }, [firestore, userProfile, isManager]);
+  }, [firestore, isManager]); // Dependency array ensures this runs when firestore or role changes.
 
 
   const handleNavigateToProject = (projectId: string) => {
     setActiveTab('dashboard');
-    // Highlighting logic is handled in ProjectDashboard
+    // Highlighting logic will be handled within ProjectDashboard
   };
 
   if (isLoading) {
