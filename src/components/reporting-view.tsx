@@ -211,7 +211,7 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
             photoURL: fullProfile.user.avatarUrl,
             role: 'sales',
             // We might not have email, so we create a placeholder
-            email: `${fullProfile.user.name.split(' ').join('.').toLowerCase()}@example.com`
+            email: `${fullProfile.user.name.split(' ').join('.').toLowerCase()}@ciclo.pro`
         }
         setImpersonatedUser(profileToImpersonate);
     }
@@ -632,3 +632,6 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   );
 }
 
+
+
+    
