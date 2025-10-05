@@ -24,22 +24,19 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (!firestore || !userProfile) {
-      setIsLoading(false);
-      return;
-    }
+    if (!firestore || !userProfile) return;
 
     setIsLoading(true);
     const unsubscribes: Unsubscribe[] = [];
 
-    // All users subscribe to projects
+    // 1. Subscribe to projects for all users.
     const projectsQuery = query(collection(firestore, 'projects'));
     const unsubscribeProjects = onSnapshot(
       projectsQuery,
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
-        // If user is not a manager, loading is done after projects are fetched.
+        // If user is not a manager, we can stop loading after projects are fetched.
         if (userProfile.role !== 'manager') {
             setIsLoading(false);
         }
@@ -47,12 +44,13 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       (error) => {
         const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
         errorEmitter.emit('permission-error', permissionError);
+        console.error("Error fetching projects:", error);
         setIsLoading(false);
       }
     );
     unsubscribes.push(unsubscribeProjects);
 
-    // Only managers subscribe to users
+    // 2. Only if the user is a manager, subscribe to the users collection.
     if (userProfile.role === 'manager') {
       const usersQuery = query(collection(firestore, 'users'));
       const unsubscribeUsers = onSnapshot(
@@ -63,12 +61,13 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
             .filter(u => u.role === 'sales')
             .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
           setSalesTeam(sales);
-          // Manager loading finishes after both projects and users are fetched.
+          // For managers, loading is complete only after both projects AND users are fetched.
           setIsLoading(false); 
         },
         (error) => {
           const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
           errorEmitter.emit('permission-error', permissionError);
+          console.error("Error fetching users:", error);
           setIsLoading(false);
         }
       );
