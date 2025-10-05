@@ -26,21 +26,16 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
   const isManager = userProfile.role === 'manager';
 
   useEffect(() => {
-    if (!firestore) {
-      setIsLoading(false);
-      return;
-    }
+    if (!firestore) return;
 
     setIsLoading(true);
-    const cleanupFunctions: (() => void)[] = [];
 
-    // All authenticated users can view all projects according to the latest security rules.
     const projectsQuery = query(collection(firestore, 'projects'));
-    const unsubscribeProjects = onSnapshot(projectsQuery, 
+    const unsubscribeProjects = onSnapshot(
+      projectsQuery,
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
-        // If user is not a manager, we are done loading after fetching projects.
         if (!isManager) {
           setIsLoading(false);
         }
@@ -51,39 +46,33 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         setIsLoading(false);
       }
     );
-    cleanupFunctions.push(unsubscribeProjects);
 
-    // Fetch all users ONLY if the current user is a manager.
+    let unsubscribeUsers = () => {};
     if (isManager) {
-        const usersQuery = query(collection(firestore, 'users'));
-        const unsubscribeUsers = onSnapshot(usersQuery,
-          (snapshot) => {
-            const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
-            // Filter for sales team members
-            const sales = usersData
-                .filter(u => u.role === 'sales')
-                .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
-            setSalesTeam(sales);
-            // For managers, loading is complete after fetching both projects and users.
-            setIsLoading(false);
-          },
-          (error) => {
-              const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
-              errorEmitter.emit('permission-error', permissionError);
-              setIsLoading(false);
-          }
-        );
-        cleanupFunctions.push(unsubscribeUsers);
-    } else {
-        // If not a manager, ensure salesTeam is empty and stop loading.
-        setSalesTeam([]);
+      const usersQuery = query(collection(firestore, 'users'));
+      unsubscribeUsers = onSnapshot(
+        usersQuery,
+        (snapshot) => {
+          const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
+          const sales = usersData
+            .filter(u => u.role === 'sales')
+            .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+          setSalesTeam(sales);
+          setIsLoading(false); // Manager loading is done here
+        },
+        (error) => {
+          const permissionError = new FirestorePermissionError({ path: 'users', operation: 'list' });
+          errorEmitter.emit('permission-error', permissionError);
+          setIsLoading(false);
+        }
+      );
     }
 
-    // Cleanup listeners on component unmount
     return () => {
-        cleanupFunctions.forEach(cleanup => cleanup());
+      unsubscribeProjects();
+      unsubscribeUsers();
     };
-  }, [firestore, isManager]); // Dependency array ensures this runs when firestore or role changes.
+  }, [firestore, isManager]);
 
 
   const handleNavigateToProject = (projectId: string) => {
