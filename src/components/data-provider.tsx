@@ -39,7 +39,9 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
       (snapshot) => {
         const projectsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
         setProjects(projectsData);
-        // Loading state is handled together after all potential subscriptions are set up
+        if (userProfile.role !== 'manager') {
+            setIsLoading(false);
+        }
       },
       (error) => {
         const permissionError = new FirestorePermissionError({ path: 'projects', operation: 'list' });
@@ -69,9 +71,6 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
         }
       );
       unsubscribes.push(unsubscribeUsers);
-    } else {
-        // If not a manager, we are done loading after projects are fetched.
-        setIsLoading(false);
     }
 
     // Cleanup function to unsubscribe from all listeners on component unmount
