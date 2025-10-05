@@ -552,12 +552,10 @@ export default function ProjectDashboard({
                   <SelectItem value="Pending">Pendiente</SelectItem>
                 </SelectContent>
               </Select>
-              {isManager && (
-                <Button onClick={() => setAddDialogOpen(true)} className="w-full md:w-auto">
+              <Button onClick={() => setAddDialogOpen(true)} className="w-full md:w-auto">
                   <PlusCircle className="mr-2 h-4 w-4" />
                   Añadir Proyecto
-                </Button>
-              )}
+              </Button>
             </div>
           </div>
         </CardHeader>
@@ -766,3 +764,5 @@ export default function ProjectDashboard({
     </>
   );
 }
+
+    

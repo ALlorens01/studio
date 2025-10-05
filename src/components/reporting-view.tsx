@@ -23,10 +23,10 @@ import { isThisMonth, parseISO, format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { notificationsStore, markNotificationAsRead } from '@/lib/notifications';
 import { Button } from '@/components/ui/button';
-import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert } from 'lucide-react';
+import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert, PlusCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFirestore } from '@/firebase';
-import { collection, query, getDocs, onSnapshot, Query, where, doc } from 'firebase/firestore';
+import { collection, query, getDocs, onSnapshot, Query, where, doc, setDoc } from 'firebase/firestore';
 import {
   Tooltip,
   TooltipContent,
@@ -44,10 +44,11 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { deleteDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { deleteDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { useToast } from '@/hooks/use-toast';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { errorEmitter } from '@/firebase/error-emitter';
+import AddSalespersonDialog from './add-salesperson-dialog';
 
 
 type ReportingViewProps = {
@@ -62,6 +63,7 @@ type ReportingViewProps = {
 export default function ReportingView({ onNavigateToProject, currentUserProfile, salesTeam, projects, areProjectsLoading }: ReportingViewProps) {
   const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [isAddSalespersonDialogOpen, setAddSalespersonDialogOpen] = useState(false);
   
   const { toast } = useToast();
 
@@ -129,6 +131,23 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
         description: 'El usuario ha sido eliminado del sistema.',
       });
   };
+
+  const handleAddSalesperson = (salesperson: Omit<UserProfile, 'uid' | 'role'> & {uid: string}) => {
+    if (!firestore) return;
+    const userDocRef = doc(firestore, 'users', salesperson.uid);
+    const newUserProfile: UserProfile = {
+      ...salesperson,
+      role: 'sales',
+      photoURL: salesperson.photoURL || `https://i.pravatar.cc/40?u=${salesperson.uid}`,
+    };
+    setDocumentNonBlocking(userDocRef, newUserProfile);
+    toast({
+        title: 'Vendedor Añadido',
+        description: `${salesperson.displayName} ha sido añadido al equipo.`,
+    });
+    setAddSalespersonDialogOpen(false);
+  };
+
 
   if (areProjectsLoading) {
     return (
@@ -224,11 +243,17 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
       )}
 
       <Card>
-        <CardHeader>
-          <CardTitle className="font-headline text-3xl flex items-center gap-3"><Users2 /> Gestión de Vendedores</CardTitle>
-          <CardDescription>
-            Supervisar y gestionar el equipo de ventas. Los vendedores solo pueden ser eliminados si no tienen proyectos asignados.
-          </CardDescription>
+        <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="font-headline text-3xl flex items-center gap-3"><Users2 /> Gestión de Vendedores</CardTitle>
+              <CardDescription>
+                Supervisar y gestionar el equipo de ventas. Los vendedores solo pueden ser eliminados si no tienen proyectos asignados.
+              </CardDescription>
+            </div>
+            <Button onClick={() => setAddSalespersonDialogOpen(true)}>
+                <PlusCircle className="mr-2 h-4 w-4" />
+                Añadir Vendedor
+            </Button>
         </CardHeader>
         <CardContent>
             <Table>
@@ -385,6 +410,13 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
         </CardContent>
       </Card>
     </div>
+    <AddSalespersonDialog
+        open={isAddSalespersonDialogOpen}
+        onOpenChange={setAddSalespersonDialogOpen}
+        onAddSalesperson={handleAddSalesperson}
+    />
     </TooltipProvider>
   );
 }
+
+    
