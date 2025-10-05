@@ -25,9 +25,14 @@ import { Button } from '@/components/ui/button';
 import type { UserProfile } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 
+const COMPANY_DOMAIN = '@ciclo.pro';
+const emailValidation = (email: string) => email.endsWith(COMPANY_DOMAIN);
+
 const formSchema = z.object({
   displayName: z.string().min(2, { message: 'El nombre debe tener al menos 2 caracteres.' }),
-  email: z.string().email({ message: 'Por favor, ingrese un correo electrónico válido.' }),
+  email: z.string().email({ message: 'Por favor, ingrese un correo electrónico válido.' }).refine(emailValidation, {
+    message: `Solo se permiten correos del dominio ${COMPANY_DOMAIN}.`
+  }),
 });
 
 type AddSalespersonDialogProps = {
@@ -96,7 +101,7 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
                 <FormItem>
                   <FormLabel>Correo Electrónico (Google)</FormLabel>
                   <FormControl>
-                    <Input placeholder="juan.perez@example.com" {...field} />
+                    <Input placeholder={`juan.perez${COMPANY_DOMAIN}`} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -112,3 +117,5 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
     </Dialog>
   );
 }
+
+    
