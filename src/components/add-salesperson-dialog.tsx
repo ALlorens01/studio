@@ -25,14 +25,9 @@ import { Button } from '@/components/ui/button';
 import type { UserProfile } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 
-const COMPANY_DOMAIN = '@ciclo.pro';
-const emailValidation = (email: string) => email.endsWith(COMPANY_DOMAIN);
-
 const formSchema = z.object({
   displayName: z.string().min(2, { message: 'El nombre debe tener al menos 2 caracteres.' }),
-  email: z.string().email({ message: 'Por favor, ingrese un correo electrónico válido.' }).refine(emailValidation, {
-    message: `Solo se permiten correos del dominio ${COMPANY_DOMAIN}.`
-  }),
+  email: z.string().min(1, { message: 'Se requiere un correo electrónico o identificador.' }),
 });
 
 type AddSalespersonDialogProps = {
@@ -52,9 +47,7 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
 
   function onSubmit(values: z.infer<typeof formSchema>) {
     // In a real app, the UID would come from Firebase Auth after the user signs up.
-    // For this prototype, we'll generate a unique ID, and the email will be the key
-    // for when the real user logs in with Google. The system would then match the
-    // email and assign the correct UID.
+    // For this prototype, we'll generate a unique ID.
     const tempUid = uuidv4();
     
     const newSalesperson: Omit<UserProfile, 'role'> & {uid: string} = {
@@ -75,8 +68,7 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
         <DialogHeader>
           <DialogTitle className="font-headline">Añadir Nuevo Vendedor</DialogTitle>
           <DialogDescription>
-            Complete los detalles para añadir un nuevo miembro al equipo de ventas.
-            El vendedor podrá iniciar sesión con su cuenta de Google.
+            Complete los detalles para añadir un nuevo miembro al equipo de ventas. Para fines de prueba, el correo electrónico no necesita ser real.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -99,9 +91,9 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Correo Electrónico (Google)</FormLabel>
+                  <FormLabel>Correo Electrónico (o Identificador de Prueba)</FormLabel>
                   <FormControl>
-                    <Input placeholder={`juan.perez${COMPANY_DOMAIN}`} {...field} />
+                    <Input placeholder="vendedor-de-prueba-1" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -117,5 +109,3 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
     </Dialog>
   );
 }
-
-    
