@@ -34,7 +34,7 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
     setIsLoading(true);
     const cleanupFunctions: (() => void)[] = [];
 
-    // All users can view all projects. Security rules on the backend will enforce write permissions.
+    // All users can view all projects, as per security rules.
     const projectsQuery = query(collection(firestore, 'projects'));
     const unsubscribeProjects = onSnapshot(projectsQuery, 
       (snapshot) => {
@@ -52,11 +52,13 @@ export default function DataProvider({ userProfile }: DataProviderProps) {
 
     // Effect for fetching users (ONLY for managers)
     if (isManager) {
-        const usersQuery = query(collection(firestore, 'users'), where('role', '==', 'sales'));
+        const usersQuery = query(collection(firestore, 'users'));
         const unsubscribeUsers = onSnapshot(usersQuery,
           (snapshot) => {
             const usersData = snapshot.docs.map(doc => doc.data() as UserProfile);
-            const sales = usersData.map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
+            const sales = usersData
+                .filter(u => u.role === 'sales')
+                .map(u => ({ id: u.uid, name: u.displayName, avatarUrl: u.photoURL }));
             setSalesTeam(sales);
             setIsLoading(false);
           },
