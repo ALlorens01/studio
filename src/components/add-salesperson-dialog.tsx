@@ -63,10 +63,6 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
     form.reset();
     onOpenChange(false);
   }
-  
-  // Install uuid and its types if you haven't:
-  // npm install uuid
-  // npm install --save-dev @types/uuid
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -116,5 +112,3 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
     </Dialog>
   );
 }
-
-    

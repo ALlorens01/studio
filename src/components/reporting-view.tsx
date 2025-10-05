@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Bell, FilePlus, Eye, AlertOctagon, Archive, Loader2, Trash2, Users2, ShieldAlert, PlusCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useFirestore } from '@/firebase';
-import { collection, query, getDocs, onSnapshot, Query, where, doc, setDoc } from 'firebase/firestore';
+import { collection, query, getDocs, onSnapshot, Query, where, doc, setDoc, writeBatch } from 'firebase/firestore';
 import {
   Tooltip,
   TooltipContent,
@@ -44,11 +44,12 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { deleteDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+import { deleteDocumentNonBlocking, setDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { useToast } from '@/hooks/use-toast';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { errorEmitter } from '@/firebase/error-emitter';
 import AddSalespersonDialog from './add-salesperson-dialog';
+import ReassignProjectsDialog from './reassign-projects-dialog';
 
 
 type ReportingViewProps = {
@@ -64,6 +65,9 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   const firestore = useFirestore();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isAddSalespersonDialogOpen, setAddSalespersonDialogOpen] = useState(false);
+  const [isReassignDialogOpen, setReassignDialogOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<User | null>(null);
+
   
   const { toast } = useToast();
 
@@ -92,23 +96,20 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
   const salesReport = useMemo(() => {
     if (projects.length === 0 || salesTeam.length === 0) return [];
 
-    const salesTeamWithProfile = salesTeam.map(st => {
+    return salesTeam.map(st => {
       const userProjects = projects.filter(p => p.assignedTo.id === st.id);
-      return { user: st, projects: userProjects };
-    });
+      const quotesThisMonth = userProjects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
+      const closedProjects = userProjects.filter(p => p.status === 'Approved' || p.status === 'Closed (Lost)');
+      const wonProjects = closedProjects.filter(p => p.status === 'Approved').length;
+      const closingRatio = closedProjects.length > 0 ? (wonProjects / closedProjects.length) * 100 : 0;
 
-    return salesTeamWithProfile.map(({user, projects}) => {
-        const quotesThisMonth = projects.filter(p => p.quoteSentDate && isThisMonth(parseISO(p.quoteSentDate))).length;
-        const closedProjects = projects.filter(p => p.status === 'Approved' || p.status === 'Closed (Lost)');
-        const wonProjects = closedProjects.filter(p => p.status === 'Approved').length;
-        const closingRatio = closedProjects.length > 0 ? (wonProjects / closedProjects.length) * 100 : 0;
-
-        return {
-          user,
-          totalQuotes: quotesThisMonth,
-          closingRatio: parseFloat(closingRatio.toFixed(2)),
-          projectCount: projects.length,
-        };
+      return {
+        user: st,
+        totalQuotes: quotesThisMonth,
+        closingRatio: parseFloat(closingRatio.toFixed(2)),
+        projectCount: userProjects.length,
+        projects: userProjects,
+      };
     }).sort((a, b) => a.user.name.localeCompare(b.user.name));
   }, [projects, salesTeam]);
 
@@ -122,15 +123,64 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
     onNavigateToProject(notification.projectId);
   };
 
-  const handleDeleteUser = (userId: string) => {
-      if (!firestore) return;
-      const userRef = doc(firestore, 'users', userId);
-      deleteDocumentNonBlocking(userRef);
-      toast({
-        title: 'Vendedor Eliminado',
-        description: 'El usuario ha sido eliminado del sistema.',
-      });
+  const handleDeleteUserClick = (user: User, projectCount: number) => {
+      setUserToDelete(user);
+      if (projectCount > 0) {
+          setReassignDialogOpen(true);
+      } else {
+          // Trigger the simple alert dialog for users with no projects
+          // This requires a manual way to open the AlertDialog, let's use a hidden trigger
+          document.getElementById(`delete-trigger-${user.id}`)?.click();
+      }
   };
+
+  const handleSimpleDeleteUser = (userId: string) => {
+    if (!firestore) return;
+    const userRef = doc(firestore, 'users', userId);
+    deleteDocumentNonBlocking(userRef);
+    toast({
+      title: 'Vendedor Eliminado',
+      description: 'El usuario ha sido eliminado del sistema.',
+    });
+  };
+
+  const handleReassignmentAndDelete = async (reassignments: Map<string, string>) => {
+    if (!firestore || !userToDelete) return;
+
+    const batch = writeBatch(firestore);
+
+    // 1. Update all the projects
+    reassignments.forEach((newOwnerId, projectId) => {
+      const projectRef = doc(firestore, 'projects', projectId);
+      const newOwner = salesTeam.find(u => u.id === newOwnerId);
+      if (newOwner) {
+        batch.update(projectRef, { assignedTo: newOwner });
+      }
+    });
+
+    // 2. Delete the user
+    const userRef = doc(firestore, 'users', userToDelete.id);
+    batch.delete(userRef);
+
+    try {
+      await batch.commit();
+      toast({
+        title: 'Operación Exitosa',
+        description: `Los proyectos han sido reasignados y ${userToDelete.name} ha sido eliminado.`,
+      });
+    } catch (e) {
+      console.error("Failed to reassign and delete:", e);
+      toast({
+        variant: 'destructive',
+        title: 'Error en la Operación',
+        description: 'No se pudo completar la reasignación y eliminación. Por favor, inténtelo de nuevo.',
+      });
+    }
+
+    setReassignDialogOpen(false);
+    setUserToDelete(null);
+  };
+
 
   const handleAddSalesperson = (salesperson: Omit<UserProfile, 'uid' | 'role'> & {uid: string}) => {
     if (!firestore) return;
@@ -282,46 +332,49 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
                         <Badge variant={projectCount > 0 ? "secondary" : "outline"}>{projectCount}</Badge>
                     </TableCell>
                     <TableCell className="text-right">
-                       <Tooltip>
-                        <TooltipTrigger asChild>
-                          {/* Span is needed for Tooltip to work on a disabled button */}
-                          <span> 
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      onClick={() => handleDeleteUserClick(user, projectCount)}
+                                      disabled={projectCount > 0 && !isReassignDialogOpen}
+                                    >
+                                        <Trash2 className="h-4 w-4 text-red-600" />
+                                    </Button>
+                                </span>
+                            </TooltipTrigger>
+                            {projectCount > 0 && (
+                                <TooltipContent>
+                                    <p className="flex items-center gap-2"><ShieldAlert className="h-4 w-4" /> Reasigne los {projectCount} proyectos para poder eliminar.</p>
+                                </TooltipContent>
+                            )}
+                        </Tooltip>
+                        {projectCount === 0 && (
                             <AlertDialog>
-                              <AlertDialogTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  disabled={projectCount > 0}
-                                >
-                                  <Trash2 className="h-4 w-4 text-red-600" />
-                                </Button>
-                              </AlertDialogTrigger>
-                              <AlertDialogContent>
-                                <AlertDialogHeader>
-                                  <AlertDialogTitle>¿Está seguro?</AlertDialogTitle>
-                                  <AlertDialogDescription>
-                                    Esta acción no se puede deshacer. Esto eliminará permanentemente al vendedor <span className="font-semibold">{user.name}</span> de la base de datos.
-                                  </AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                                  <AlertDialogAction
-                                    onClick={() => handleDeleteUser(user.id)}
-                                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                                  >
-                                    Sí, eliminar vendedor
-                                  </AlertDialogAction>
-                                </AlertDialogFooter>
-                              </AlertDialogContent>
+                                <AlertDialogTrigger asChild>
+                                    <button id={`delete-trigger-${user.id}`} className="hidden" />
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                    <AlertDialogTitle>¿Está seguro?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                        Esta acción no se puede deshacer. Esto eliminará permanentemente al vendedor <span className="font-semibold">{user.name}</span> de la base de datos.
+                                    </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                    <AlertDialogAction
+                                        onClick={() => handleSimpleDeleteUser(user.id)}
+                                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                    >
+                                        Sí, eliminar vendedor
+                                    </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
                             </AlertDialog>
-                          </span>
-                        </TooltipTrigger>
-                        {projectCount > 0 && (
-                          <TooltipContent>
-                            <p className="flex items-center gap-2"><ShieldAlert className="h-4 w-4" /> Reasigne los {projectCount} proyectos para poder eliminar.</p>
-                          </TooltipContent>
                         )}
-                      </Tooltip>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -415,8 +468,16 @@ export default function ReportingView({ onNavigateToProject, currentUserProfile,
         onOpenChange={setAddSalespersonDialogOpen}
         onAddSalesperson={handleAddSalesperson}
     />
+    {userToDelete && (
+        <ReassignProjectsDialog
+            open={isReassignDialogOpen}
+            onOpenChange={setReassignDialogOpen}
+            userToDelete={userToDelete}
+            projectsToReassign={salesReport.find(r => r.user.id === userToDelete.id)?.projects || []}
+            salesTeam={salesTeam.filter(u => u.id !== userToDelete.id)}
+            onConfirm={handleReassignmentAndDelete}
+        />
+    )}
     </TooltipProvider>
   );
 }
-
-    
