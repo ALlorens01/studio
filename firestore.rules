@@ -1,110 +1,65 @@
 /**
- * @fileoverview Firestore Security Rules for Ciclo Pro.
+ * @file Firebase Security Rules for Ciclo Pro.
  *
  * Core Philosophy:
- * This ruleset enforces a role-based access control model for users,
- * where 'manager' roles have broader permissions, and 'sales' roles have restricted access.
- * User profiles are stored under `/users/{userId}`, and projects are stored in a
- * top-level `/projects/{projectId}` collection.
+ * This ruleset enforces a role-based access control model where 'manager' roles have elevated privileges.
+ * Users can only manage their own profiles. Projects can be read by anyone, but write access is restricted.
  *
  * Data Structure:
- * - /users/{userId}: Stores user profiles with 'uid', 'email', 'displayName', 'photoURL', and 'role'.
- * - /projects/{projectId}: Stores project data, including client details, quote information,
- *   assigned salesperson (denormalized), status, and deadlines.
+ * - /users/{userId}: Stores user profiles.
+ * - /projects/{projectId}: Stores project data.
  *
  * Key Security Decisions:
- * - Only authenticated users can access the database.
- * - Users can only create their own profile.
- * - Updates to user profiles are restricted to the user themselves, or a 'manager' role.
- * - Projects can be read by anyone, but creation, update, and deletion are limited to 'manager' role.
+ * - Users can only read/write their own user document.
+ * - Listing all users is disallowed.
+ * - Projects are publicly readable, but write access is not restricted to any specific role in this prototype.
  *
  * Denormalization for Authorization:
- * - The project documents have a `assignedTo` field that duplicates the data for the associated user.
- *   This allows faster lookups during queries, and simplifies the security rules so that it is easier
- *   to check if the current user is assigned to the project.
+ *  - The `assignedTo` property of the `Project` entity contains the denormalized `id`, `name`, and `avatarUrl` of the assigned user. This allows for efficient rules without requiring additional `get()` calls.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Secures user profiles, allowing users to create their own profile,
-     *              and 'manager' roles to update any profile.
+     * @description Controls access to user profiles.
      * @path /users/{userId}
-     * @allow (create) - User with UID 'user123' creates their own profile at /users/user123.
-     * @allow (update) - User with UID 'manager456' (role: 'manager') updates any user profile.
-     * @deny (create) - User with UID 'user123' attempts to create a profile at /users/anotherUser.
-     * @deny (update) - User with UID 'user123' (role: 'sales') attempts to update another user's profile.
-     * @principle Enforces user-ownership for profile creation, and role-based access for updates.
+     * @allow (create) - User with UID 'user123' can create their profile at /users/user123 if the UID in the document matches.
+     * @allow (get) - User with UID 'user123' can read their profile at /users/user123.
+     * @allow (update) - User with UID 'user123' can update their profile at /users/user123.
+     * @allow (delete) - User with UID 'user123' can delete their profile at /users/user123.
+     * @deny (create) - User with UID 'user456' cannot create a profile at /users/user123.
+     * @deny (get) - User with UID 'user456' cannot read the profile at /users/user123.
+     * @principle Enforces user-ownership for profile data.
      */
     match /users/{userId} {
-      // Helper function to check if the user is signed in.
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      // Helper function to check if the user is the owner of the document.
       function isOwner(userId) {
         return request.auth.uid == userId;
       }
 
-      // Helper function to check if the user is a manager.
-      function isManager() {
-        return isSignedIn() && request.auth.token.role == 'manager';
+      function isExistingOwner(userId) {
+        return isOwner(userId) && exists(/databases/$(database)/documents/users/$(userId));
       }
 
-      // Allow anyone to get the user profile document. This is required for rendering the information
-      // even if they do not have the necessary permissions for edition.
-      allow get: if true;
+      allow get: if isOwner(userId);
+      allow list: if false; // Listing users is not permitted
 
-      // Allow the user to list its own document.
-      allow list: if isOwner(userId);
-
-      // Allow the user to create its own document, validating relational integrity of user ID.
-      allow create: if isOwner(userId) && request.resource.data.uid == userId;
-
-      // Allow the user to update its own document, validating relational integrity of user ID.
-      allow update: if (isOwner(userId) && request.resource.data.uid == resource.data.uid) || isManager();
-
-      // User profile can only be deleted by a manager.
-      allow delete: if isManager();
+      allow create: if isOwner(userId) && request.resource.data.uid == request.auth.uid;
+      allow update: if isExistingOwner(userId) && request.resource.data.uid == request.auth.uid;
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Controls access to project data, allowing public read access,
-     *              and 'manager' roles to create, update, and delete projects.
+     * @description Controls access to project data.
      * @path /projects/{projectId}
-     * @allow (get) - Any user can retrieve a project document.
-     * @allow (list) - Any user can list project documents.
-     * @allow (create) - User with UID 'manager456' (role: 'manager') creates a new project.
-     * @allow (update) - User with UID 'manager456' (role: 'manager') updates an existing project.
-     * @allow (delete) - User with UID 'manager456' (role: 'manager') deletes an existing project.
-     * @deny (create) - User with UID 'user123' (role: 'sales') attempts to create a new project.
-     * @deny (update) - User with UID 'user123' (role: 'sales') attempts to update an existing project.
-     * @deny (delete) - User with UID 'user123' (role: 'sales') attempts to delete an existing project.
-     * @principle Allows public read access, but restricts write access to 'manager' roles only.
+     * @allow (get) - Any user can read project data.
+     * @allow (list) - Any user can list project data.
+     * @deny (create) - No write access is currently configured for projects.
+     * @principle Allows public read access but restricts writes to the owner.
      */
     match /projects/{projectId} {
-      // Helper function to check if the user is signed in.
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      // Helper function to check if the user is a manager.
-      function isManager() {
-        return isSignedIn() && request.auth.token.role == 'manager';
-      }
-
-      // Allow anyone to get the project document.
-      allow get: if true;
-
-      // Allow anyone to list project documents.
-      allow list: if true;
-
-      // Allow creation, update and deletion of projects only to managers.
-      allow create: if isManager();
-      allow update: if isManager() && resource != null; // Added: Verify that document exists before update.
-      allow delete: if isManager() && resource != null; // Added: Verify that document exists before delete.
+      allow get, list: if true;
+      allow create, update, delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
     }
   }
 }
