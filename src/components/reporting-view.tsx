@@ -51,6 +51,7 @@ import { errorEmitter } from '@/firebase/error-emitter';
 import AddSalespersonDialog from './add-salesperson-dialog';
 import ReassignProjectsDialog from './reassign-projects-dialog';
 import { Input } from './ui/input';
+import { Badge } from '@/components/ui/badge';
 
 
 type ReportingViewProps = {
