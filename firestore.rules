@@ -1,67 +1,73 @@
-/**
- * @fileoverview Firestore Security Rules for Ciclo Pro.
- *
- * Core Philosophy:
- * This ruleset enforces a user-ownership model for user profiles and allows public read access to projects,
- * but restricts modifications to project owners.
- *
- * Data Structure:
- * - /users/{userId}: Stores individual user profiles.
- * - /projects/{projectId}: Stores project data.
- *
- * Key Security Decisions:
- * - Users can only read and write their own profile data.
- * - Projects are publicly readable, but only the assigned salesperson can modify them.
- * - Listing all users is disallowed.
- *
- * Denormalization for Authorization:
- * - Projects include a denormalized `assignedTo` object containing the salesperson's ID, name, and avatar URL.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Controls access to user profile documents.
+     * @description Protects user profiles, allowing only the user and managers to read/write.
      * @path /users/{userId}
-     * @allow (get, create, update, delete) if the request is made by the user with matching userId.
-     * @deny (get, create, update, delete) if the request is made by a different user.
-     * @principle Enforces user-ownership for profile data.
+     * @allow (get, update, delete) if isSignedIn() && (isOwner(userId) || isManager())
+     * @allow (create) if isSignedIn() && (request.auth.uid == userId)
+     * @allow (list) if false; // Listing users is not allowed.
+     * @deny (create) if !isSignedIn() || (request.auth.uid != userId)
+     * @deny (get, update, delete) if !isSignedIn() || (!isOwner(userId) && !isManager())
+     * @principle Enforces user ownership and role-based access for user profiles.
      */
     match /users/{userId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-      function isOwner(userId) {
-        return isSignedIn() && request.auth.uid == userId;
-      }
-      allow get: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
-      allow delete: if isOwner(userId);
+      // Users can only read/write their own profile, and managers can read all profiles.
+      allow get: if isSignedIn() && (isOwner(userId) || isManager());
+      allow list: if false; // Listing users is not allowed.
+      allow create: if isSignedIn() && (request.auth.uid == userId);
+      allow update: if isSignedIn() && (isOwner(userId) || isManager());
+      allow delete: if isSignedIn() && (isOwner(userId) || isManager());
     }
 
     /**
-     * @description Controls access to project documents.
+     * @description Manages access to project data. Anyone can read projects, but only managers and assigned salespersons can create, update, or delete them.
      * @path /projects/{projectId}
-     * @allow (get, list) if true (public read access).
-     * @allow (create) if the assignedTo.id matches the user id.
-     * @allow (update, delete) if the user id assignedTo.id matches the request id.
-     * @deny (create, update, delete) if any of the above conditions are not met.
-     * @principle Allows public read access but restricts modifications to the assigned salesperson.
+     * @allow (get, list) if true;
+     * @allow (create) if isSignedIn() && (isManager() || isAssignedSalesperson(request.resource.data.assignedTo.id));
+     * @allow (update, delete) if isSignedIn() && (isManager() || isAssignedSalesperson(resource.data.assignedTo.id));
+     * @deny (create) if !isSignedIn() || (!isManager() && !isAssignedSalesperson(request.resource.data.assignedTo.id));
+     * @deny (update, delete) if !isSignedIn() || (!isManager() && !isAssignedSalesperson(resource.data.assignedTo.id));
+     * @principle Allows public read access while restricting write access to authorized users (managers and assigned salespersons).
      */
     match /projects/{projectId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-      function isOwner(assignedToId) {
-        return isSignedIn() && request.auth.uid == assignedToId;
-      }
+      // Anyone can read projects.
       allow get, list: if true;
-      allow create: if isSignedIn() && request.resource.data.assignedTo.id == request.auth.uid;
-      allow update: if isOwner(resource.data.assignedTo.id) && resource != null;
-      allow delete: if isOwner(resource.data.assignedTo.id) && resource != null;
+
+      // Only managers and assigned salespeople can create projects.
+      allow create: if isSignedIn() && (isManager() || (request.resource.data.assignedTo is map && request.resource.data.assignedTo.id is string && isAssignedSalesperson(request.resource.data.assignedTo.id)));
+
+      // Only managers and assigned salespeople can update or delete projects.
+      allow update: if isSignedIn() && (isManager() || (resource.data.assignedTo is map && resource.data.assignedTo.id is string && isAssignedSalesperson(resource.data.assignedTo.id)));
+      allow delete: if isSignedIn() && (isManager() || (resource.data.assignedTo is map && resource.data.assignedTo.id is string && isAssignedSalesperson(resource.data.assignedTo.id)));
+    }
+
+    // --- Helper functions ---
+
+    // Checks if the user is signed in.
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Checks if the user is the owner of the resource.
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // Checks if the user is a manager.
+    function isManager() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager';
+    }
+
+    // Checks if the user is the assigned salesperson for the project.
+    function isAssignedSalesperson(assignedUserId) {
+      return isSignedIn() && request.auth.uid == assignedUserId;
+    }
+
+      // Checks if the user is the owner of the resource and that the resource exists.
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
     }
   }
 }
