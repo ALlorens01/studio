@@ -169,6 +169,9 @@ export default function ProjectDashboard({
       const dataWithTimestamp = { ...updateData, lastInteractionDate: new Date().toISOString() };
       
       const updatePayload: any = { ...dataWithTimestamp };
+      if (updateData.managerFeedback === undefined) {
+          updatePayload.managerFeedback = deleteField();
+      }
       if (updateData.stagnationAuditLog === null) {
           updatePayload.stagnationAuditLog = deleteField();
       }
@@ -340,7 +343,11 @@ export default function ProjectDashboard({
   };
 
   const handleSimulateUpload = (project: Project) => {
-    onUpdateProject(project.id, { quoteUploaded: true, quoteFileName: 'quote.pdf', managerFeedback: undefined });
+    onUpdateProject(project.id, { 
+      quoteUploaded: true, 
+      quoteFileName: 'quote.pdf', 
+      managerFeedback: undefined 
+    });
     toast({
       title: 'Cotización Cargada',
       description: `Se ha adjuntado una cotización de prueba a ${project.clientName}.`,
