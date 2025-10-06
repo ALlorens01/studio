@@ -24,21 +24,14 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { BotMessageSquare } from 'lucide-react';
 
-const COMPANY_DOMAIN = '@ciclo.pro';
-const emailValidation = (email: string) => email.endsWith(COMPANY_DOMAIN);
-
 const signUpSchema = z.object({
   name: z.string().min(2, { message: "Name must be at least 2 characters." }),
-  email: z.string().email({ message: "Please enter a valid email." }).refine(emailValidation, {
-    message: `Only emails from the ${COMPANY_DOMAIN} domain are allowed.`
-  }),
+  email: z.string().email({ message: "Please enter a valid email." }),
   password: z.string().min(6, { message: "Password must be at least 6 characters." }),
 });
 
 const signInSchema = z.object({
-  email: z.string().email({ message: "Please enter a valid email." }).refine(emailValidation, {
-    message: `Only emails from the ${COMPANY_DOMAIN} domain are allowed.`
-  }),
+  email: z.string().email({ message: "Please enter a valid email." }),
   password: z.string().min(1, { message: "Password is required." }),
 });
 
@@ -67,19 +60,7 @@ export default function Home() {
     setIsGoogleLoggingIn(true);
     const provider = new GoogleAuthProvider();
     try {
-      const result = await signInWithPopup(auth, provider);
-      const userEmail = result.user.email;
-      if (userEmail && emailValidation(userEmail)) {
-        // Email is valid, proceed as normal.
-      } else {
-        // Email is not from the allowed domain
-        await signOut(auth);
-        toast({
-            variant: "destructive",
-            title: "Acceso Denegado",
-            description: `Solo se permiten cuentas de Google con el dominio ${COMPANY_DOMAIN}.`
-        });
-      }
+      await signInWithPopup(auth, provider);
     } catch (error) {
       console.error("Login failed:", error);
       const errorMessage = error instanceof Error ? error.message : "Could not log in with Google. Please try again.";
@@ -205,7 +186,7 @@ export default function Home() {
                      <Form {...signInForm}>
                         <form onSubmit={signInForm.handleSubmit(handleSignIn)} className="space-y-4 pt-4 text-left">
                           <FormField control={signInForm.control} name="email" render={({ field }) => (
-                            <FormItem><FormLabel>Email</FormLabel><FormControl><Input placeholder={`email${COMPANY_DOMAIN}`} {...field} /></FormControl><FormMessage /></FormItem>
+                            <FormItem><FormLabel>Email</FormLabel><FormControl><Input placeholder="email@example.com" {...field} /></FormControl><FormMessage /></FormItem>
                           )}/>
                           <FormField control={signInForm.control} name="password" render={({ field }) => (
                             <FormItem><FormLabel>Password</FormLabel><FormControl><Input type="password" {...field} /></FormControl><FormMessage /></FormItem>
@@ -224,7 +205,7 @@ export default function Home() {
                             <FormItem><FormLabel>Name</FormLabel><FormControl><Input placeholder="John Doe" {...field} /></FormControl><FormMessage /></FormItem>
                           )}/>
                           <FormField control={signUpForm.control} name="email" render={({ field }) => (
-                            <FormItem><FormLabel>Email</FormLabel><FormControl><Input placeholder={`email${COMPANY_DOMAIN}`} {...field} /></FormControl><FormMessage /></FormItem>
+                            <FormItem><FormLabel>Email</FormLabel><FormControl><Input placeholder="email@example.com" {...field} /></FormControl><FormMessage /></FormItem>
                           )}/>
                           <FormField control={signUpForm.control} name="password" render={({ field }) => (
                             <FormItem><FormLabel>Password</FormLabel><FormControl><Input type="password" {...field} /></FormControl><FormMessage /></FormItem>
@@ -258,6 +239,3 @@ export default function Home() {
     </div>
   );
 }
-
-
-    
