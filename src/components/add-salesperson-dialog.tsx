@@ -27,7 +27,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 const formSchema = z.object({
   displayName: z.string().min(2, { message: 'El nombre debe tener al menos 2 caracteres.' }),
-  email: z.string().min(1, { message: 'Se requiere un correo electrónico o identificador.' }),
+  email: z.string().email({ message: 'Por favor, introduzca una dirección de correo electrónico válida.' }),
 });
 
 type AddSalespersonDialogProps = {
@@ -68,7 +68,7 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
         <DialogHeader>
           <DialogTitle className="font-headline">Añadir Nuevo Vendedor</DialogTitle>
           <DialogDescription>
-            Complete los detalles para añadir un nuevo miembro al equipo de ventas. Para fines de prueba, el correo electrónico no necesita ser real.
+            Complete los detalles para añadir un nuevo miembro al equipo de ventas. Se enviará una invitación al correo electrónico proporcionado.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -91,9 +91,9 @@ export default function AddSalespersonDialog({ open, onOpenChange, onAddSalesper
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Correo Electrónico (o Identificador de Prueba)</FormLabel>
+                  <FormLabel>Correo Electrónico</FormLabel>
                   <FormControl>
-                    <Input placeholder="vendedor-de-prueba-1" {...field} />
+                    <Input placeholder="juan.perez@example.com" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
