@@ -1,80 +1,91 @@
 /**
- * @fileOverview Firestore Security Rules for Ciclo Pro.
+ * @fileoverview Firestore Security Rules for Ciclo Pro.
  *
  * Core Philosophy:
- * This ruleset enforces a role-based access control model.
- * - Users can only read and write their own profile data.
- * - Projects are public readable but writeable only by assigned sales user or a manager role.
+ * This ruleset enforces a user-ownership model for user profiles, where each
+ * user can only read and write their own profile data. Projects are publicly accessible for listing,
+ * but creating, updating, and deleting projects is restricted to users with the 'manager' role.
  *
  * Data Structure:
- * - User profiles are stored under `/users/{userId}`.
- * - Projects are stored under `/projects/{projectId}`.
+ * - /users/{userId}: Stores user profile data. The `userId` must match the
+ *   authenticated user's UID.
+ * - /projects/{projectId}: Stores project data. Accessible for public listing,
+ *   but requires 'manager' role for writes.
  *
  * Key Security Decisions:
- * - User listing is disallowed.
- * - The 'role' field in the user document determines authorization for certain operations (e.g., manager can update all projects).
- * - Data validation is relaxed in this prototyping phase, focusing on authorization.
- * - All destructive operations (update, delete) require that the document exists.
+ * - User listing is disallowed to protect user privacy.
+ * - Users can only create their profile if the `uid` matches their `auth.uid`.
+ * - Only users with the 'manager' role can create, update, or delete projects.
  *
  * Denormalization for Authorization:
- * - The Project document has a field `assignedTo.id` with the user id that allows checking ownership without additional reads.
+ * No specific denormalization is required in this version. The rules directly
+ * reference the `auth.uid` and the user's role for authorization decisions.
+ *
+ * Structural Segregation:
+ * There is no structural segregation in this version. All users are stored in
+ * the `/users/{userId}` collection, and all projects are stored in the
+ * `/projects/{projectId}` collection.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Manages user profile data.
+     * @description Secure user profiles. Only the authenticated user can read or write their own profile.
      * @path /users/{userId}
-     * @allow (create) - A user can create their own profile if the userId matches their auth.uid.
-     * @allow (get, update, delete) - A user can only get, update, or delete their own profile.
-     * @deny (create) - A user cannot create a profile with a userId that doesn't match their auth.uid.
-     * @deny (list) - Listing all users is not allowed.
-     * @principle Enforces document ownership for user profiles and prevents unauthorized listing.
+     * @allow (create) User with uid 'user123' can create their profile if request.auth.uid == 'user123'.
+     * @allow (get) User with uid 'user123' can read their profile if request.auth.uid == 'user123'.
+     * @allow (update) User with uid 'user123' can update their profile if request.auth.uid == 'user123'.
+     * @allow (delete) User with uid 'user123' can delete their profile if request.auth.uid == 'user123'.
+     * @deny (create) User with uid 'user123' cannot create a profile with a mismatched uid ('user456' in data).
+     * @deny (get) User with uid 'user123' cannot read another user's profile ('user456').
+     * @deny (update) User with uid 'user123' cannot update another user's profile ('user456').
+     * @deny (delete) User with uid 'user123' cannot delete another user's profile ('user456').
+     * @principle Enforces document ownership for user profiles.
      */
     match /users/{userId} {
-      function isOwner(userId) {
-        return request.auth.uid == userId;
-      }
-      function isSignedIn() {
-        return request.auth != null;
-      }
-      allow get: if isSignedIn() && isOwner(userId);
+      allow get: if isOwner(userId);
       allow list: if false;
-      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.uid == request.auth.uid;
-      allow update: if isSignedIn() && isOwner(userId);
-      allow delete: if isSignedIn() && isOwner(userId) && exists(resource);
+      allow create: if isOwner(userId) && request.resource.data.uid == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.uid == resource.data.uid;
+      allow delete: if isExistingOwner(userId);
     }
 
     /**
-     * @description Manages project data. Projects are publicly readable, but only assigned sales or managers can modify them.
+     * @description Secure project data. Allows public listing, but restricts creation, updates, and deletions to users with the 'manager' role.
      * @path /projects/{projectId}
-     * @allow (get, list) - Anyone can read project data.
-     * @allow (create, update, delete) - Only the assigned sales user or a manager can modify project data.
-     * @deny (create, update, delete) - Regular users cannot create, update, or delete project data.
-     * @principle Enforces role-based access control for projects.
+     * @allow (list) Any user can list projects.
+     * @allow (create) User with role 'manager' can create projects.
+     * @allow (update) User with role 'manager' can update existing projects.
+     * @allow (delete) User with role 'manager' can delete existing projects.
+     * @deny (create) User without 'manager' role cannot create projects.
+     * @deny (update) User without 'manager' role cannot update projects.
+     * @deny (delete) User without 'manager' role cannot delete projects.
+     * @principle Restricts write access to projects based on user role.
      */
     match /projects/{projectId} {
-      function isSalesOwner(assignedToId) {
-          return request.auth.uid == assignedToId;
-      }
+      allow get: if true;
+      allow list: if true;
+      allow create: if isSignedIn() && hasRole('manager');
+      allow update: if isSignedIn() && hasRole('manager') && resource != null;
+      allow delete: if isSignedIn() && hasRole('manager') && resource != null;
+    }
 
-        function isManager() {
-          return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager';
-        }
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
 
-        function isExistingSalesOwner(assignedToId) {
-            return isSalesOwner(assignedToId) && exists(resource);
-        }
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
 
-        function isSalesUser() {
-            return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'sales';
-        }
+    function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+    }
 
-      allow get, list: if true;
-      allow create: if request.auth != null && (isSalesUser() || isManager());
-      allow update: if request.auth != null && (isSalesOwner(resource.data.assignedTo.id) || isManager());
-      allow delete: if request.auth != null && (isSalesOwner(resource.data.assignedTo.id) || isManager());
+    function hasRole(role) {
+      return request.auth.token.role == role;
     }
   }
 }
